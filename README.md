@@ -1,4 +1,4 @@
-# guj-offline-asr (BookWrite Voice)
+# guj-offline-asr (`DFlow`)
 
 **100% offline Gujarati, English, and mixed Gujarati–English ("Gujlish") voice dictation for Windows — built for writing directly in Microsoft Word with zero cloud, zero telemetry, and zero subscriptions.**
 
@@ -6,7 +6,7 @@
 
 ![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(64--bit)-0078D6?style=flat-square)
 ![Python: 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?style=flat-square)
-![Mode: 100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-22C55E?style=flat-square)
+![Mode: 100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-10B981?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)
 
 ---
@@ -15,14 +15,15 @@
 
 - **Gujarati + English + Mixed Gujlish** in a single dictation pass (no manual language switching).
 - **Automatic offline punctuation & English casing** (`.`, `,`, `?`, `:`, `-`, capital `I`, sentence starts, `I'm`).
-- **Two open-source offline speech engines** — switch anytime from the floating pill menu or Settings:
-  - **Shruti Gujarati** (~28 MB, ultra-fast, keeps English words in Latin script inside Gujarati sentences).
-  - **SraVaani 1.5** (~479 MB INT8, best for formal/literary Gujarati & custom book **hotwords**).
-- **Zero-conflict one-handed shortcuts** (no `Alt` menu-bar hijack, no `Ctrl+Space` Word reset, no Claude `Ctrl+Alt+Space` clash).
-- **Wispr-Flow-style floating pill & white popup menu** (`WS_EX_NOACTIVATE` — never steals focus from Word).
+- **Warm-white modern desktop UI** inspired by Wispr Flow with **3 clean sidebar views**:
+  - **Home** — *Today's Dictations* timeline (**ON by default**, RAM-only, search, one-click Copy & Paste) + summary card.
+  - **Settings** — visual Speech Engine cards (`Shruti` / `SraVaani 1.5`), **Auto-detect Microphone** (prefers Bluetooth / USB / wired headset), shortcut picker, and **5 clean ON/OFF switches** with **English + ગુજરાતી `?` help popups**.
+  - **Guide & Privacy (`મદદ અને પ્રાઇવસી`)** — plain bilingual handbook & Microsoft Word privacy checklist.
+- **Single sleek floating mic pill** (`WS_EX_NOACTIVATE` — never steals focus from Word) with **3 magnetic snap zones** (**Left**, **Right**, **Bottom** — flips horizontal at bottom!) and a clean white popup menu showing **`Mic in use:`**.
+- **Zero-conflict one-handed shortcuts** — no `Alt` menu-bar hijack, no `Ctrl+Space` Word reset, no `Ctrl+Shift+X` Strikethrough clash, no Claude `Ctrl+Alt+Space` clash.
 - **Long Session hands-free mode** (up to 60 min) with background pause-aware chunk transcription.
-- **Low-RAM Standby** — closes `X` to the floating pill, keeps the mic closed, and unloads models after 2 min idle.
-- **Strict privacy** — telemetry hard-disabled before imports, audio lives in RAM only, session history is RAM-only (wiped on exit), and Unicode clipboard paste restores your previous clipboard text.
+- **Fast Low-RAM Standby** — closes `X` to the floating pill, keeps the mic closed, unloads models after 10 min idle, and **wakes both ASR + auto-punctuator in parallel** the instant you press the hotkey.
+- **Strict privacy** — telemetry hard-disabled before imports, audio lives in RAM only, history is RAM-only (wiped on exit), and Unicode clipboard paste preserves your previous clipboard text.
 
 ---
 
@@ -30,39 +31,39 @@
 
 ```mermaid
 flowchart LR
-    A["Microphone\n(16 kHz Mono, RAM only)"] --> B["Hybrid Hotkey\nor Floating Pill"]
+    A["Microphone\n(Auto-detect BT/USB/Wired\n16 kHz Mono, RAM only)"] --> B["Hybrid Hotkey\nor Floating Pill"]
     B --> C{"Speech Engine\n(Local CPU)"}
     C -->|"Fast / Gujlish"| D["Shruti Gujarati\n(28 MB, Cactus)"]
-    C -->|"Literary / Hotwords"| E["SraVaani 1.5\n(479 MB, sherpa-onnx)"]
+    C -->|"Pure Gujarati"| E["SraVaani 1.5\n(479 MB, sherpa-onnx)"]
     D --> F["Auto Punctuation\n(mmBERT INT8 ONNX)"]
     E --> F
     F --> G["UTF-16 Clipboard\nSave -> Ctrl+V -> Restore"]
     G --> H["Microsoft Word\nor Active App"]
 ```
 
-For full technical diagrams (hotkey state machine, Low-RAM standby lifecycle, long-session chunking, and threading model), see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+For full technical diagrams (hotkey state machine, Low-RAM standby lifecycle, parallel pre-warm, and long-session chunking), see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 ---
 
 ## Quick Start
 
 ### Option 1 — One-Click Windows Installer (Easiest, Like Wispr Flow)
-Run **`installer\output\BookWriteVoice-Setup-1.0.0-Offline.exe`** (or download it from **GitHub Releases** once uploaded).
+Run **`installer\output\DFlow-Setup-1.0.0-Offline.exe`** (or download it from **[GitHub Releases](https://github.com/digantk31/guj-offline-asr/releases)**).
 - **No Python, no pip, no admin prompt, and no internet required.**
-- Installs per-user into `%LOCALAPPDATA%\Programs\BookWrite Voice` with Desktop, Start Menu, and optional Windows Startup shortcuts, plus clean uninstall via Windows *Settings → Apps*.
-- Includes all 3 offline models + bundled `libcactus.dll` (**~688 MB** setup file).
+- Installs per-user into `%LOCALAPPDATA%\Programs\DFlow` with Desktop, Start Menu, and optional Windows Startup shortcuts, plus clean uninstall via Windows *Settings → Apps*.
+- Includes all 3 offline models + bundled `libcactus.dll`.
 
-### Option 2 — Already Set Up (`D:\Project\BookWrite`)
-1. Double-click **`Start BookWrite Voice.bat`** (no console window; use `Start BookWrite Voice (Debug).bat` for logs).
-2. The floating capsule appears on the right edge of your screen (slate dot = **Low-RAM Standby**, ~0% CPU).
+### Option 2 — Run from Source
+1. Double-click **`Start DFlow.bat`** (no console window; use `Start DFlow (Debug).bat` for logs).
+2. The floating mic pill appears on the right edge of your screen (slate dot = **Low-RAM Standby**, ~0% CPU).
 3. Click inside **Microsoft Word** (or any text field) and dictate!
 
-### Option 3 — Fresh Developer / Source Setup
+### Option 3 — Fresh Developer Setup
 1. Install **Python 3.11–3.14 (64-bit)** with **"Add python.exe to PATH"** checked.
-2. Double-click **`Setup BookWrite Voice.bat`** (creates `.venv`, installs dependencies, downloads ~797 MB of local models, caches Shruti's native runtime, and runs the offline smoke test).
-3. To rebuild the standalone `.exe` installer yourself: run `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1`.
+2. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~797 MB of local models, caches Shruti's native runtime, and runs the offline smoke test).
+3. To rebuild the standalone `.exe` installer yourself: run `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.0.0`.
 
-See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, building slim vs offline installers, and Windows Firewall hardening.
+See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, slim vs offline installers, and Windows Firewall hardening.
 
 ---
 
@@ -71,12 +72,13 @@ See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, buildi
 | Action | Shortcut / Button | Behavior |
 | :--- | :--- | :--- |
 | **Short dictation** | **Hold `Left Ctrl + Left Shift`** → speak → **release** | Records immediately (after 140 ms chord debounce), transcribes, punctuates, and pastes at your cursor. |
-| **Long session (hands-free)** | **`Left Ctrl + Left Shift + X`** *(or **double-tap `Left Ctrl + Left Shift`**, or click the **mic pill**)* | Locks recording with background pause chunking until you tap **`Left Ctrl + Left Shift`** or click **`Done`**. |
+| **Long session (hands-free)** | **Double-tap `Left Ctrl + Left Shift`** *(or click the **mic pill**)* | Locks recording with background pause chunking until you tap **`Left Ctrl + Left Shift`** or click **`Done`**. |
 | **Cancel without pasting** | **`Esc`** or **`✕`** on the pill | Discards audio and cancels any in-flight chunks silently. |
-| **Hide to floating pill** | Click **`X`** on Settings | Keeps the floating pill & tray icon running in Low-RAM standby. |
-| **Exit completely** | Pill circle button → **`Quit`** *(or red **`Quit App`** button)* | Stops hotkey hook, mic, pill, tray, and unloads all models. |
+| **Dock floating pill** | **Drag the mic pill** | Snaps magnetically to **Left edge**, **Right edge**, or **Bottom center** (flips horizontal). |
+| **Hide to floating pill** | Click **`X`** on the window | Keeps the floating pill & tray icon running in Low-RAM standby. |
+| **Exit completely** | Pill `⋯` menu → **`Quit DFlow`** *(or sidebar / tray)* | Stops hotkey hook, mic, pill, tray, and unloads all models. |
 
-> **Zero clashes:** A 140 ms hold debounce ensures `Ctrl+Shift+V/T/N/S/Z/Space/Arrows` work normally without flashing the pill or starting the mic. No `Alt` key is used, so Notepad/Word menu bars never steal focus.
+> **Zero clashes:** A 140 ms hold debounce ensures `Ctrl+Shift+X/V/T/N/S/Z/Space/Arrows` work completely normally (no Strikethrough toggle, no Word formatting reset, no Claude `Ctrl+Alt+Space` clash, no pill flash). No `Alt` key is used, so Notepad/Word menu bars never steal focus.
 
 ---
 
@@ -84,42 +86,30 @@ See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, buildi
 
 | Tier | OS | CPU | RAM | Storage | GPU |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Minimum** | Windows 10/11 (64-bit) | 4-core x64 CPU | 4 GB (8 GB if running Word + browser) | 1.5 GB free | None (CPU-only) |
-| **Recommended** | Windows 11 (64-bit) | 6–8 core CPU (e.g., Ryzen 5/7, Core i5/i7) | 8–16 GB | 2 GB free | None needed |
+| **Minimum** | Windows 10/11 (64-bit) | 4-core x64 CPU | 4 GB (8 GB recommended with Word) | 1.5 GB free | None (CPU-only) |
+| **Recommended** | Windows 11 (64-bit) | 6–8 core CPU (Ryzen 5/7, Core i5/i7) | 8–16 GB | 2 GB free | None needed |
 
-**Measured Footprint (this repo on Ryzen 7 5700U, 15.4 GB RAM, CPU-only):**
-- Disk: **~1.05 GB total** (`models/` **796.7 MB** + `.venv/` **250.6 MB**).
-- RAM: **~68–101 MB** in Standby → **~119 MB** with Shruti loaded → **~442 MB** with Auto Punctuation active → drops back to **~104 MB** after 2-minute idle unload.
-- Speed: Shruti transcribes 4.5 s of speech in **~0.11 s** (~41× real time); SraVaani 1.5 in **~0.58 s** (~8× real time); Auto Punctuation runs in **~40 ms** per paragraph.
+**Measured Footprint (Ryzen 7 5700U, 15.4 GB RAM, CPU-only):**
+- Disk: **~1.05 GB source** (`models/` **796.7 MB** + `.venv/` **250.6 MB**); installer **~688 MB** compressed.
+- RAM: **~68–101 MB** in Standby → **~119 MB** with Shruti loaded → **~442 MB** with Auto Punctuation active → drops back to **~104 MB** after 10-minute idle unload.
+- Speed: **~1.16 s** cold wake after 3 s speech (parallel pre-warm of ASR + punctuator); **~60 ms** warm per sentence (`Shruti` ~10 ms for 3 s audio, punctuator ~40–60 ms).
 
 ---
 
 ## Included Open-Source Models
 
-All models are downloaded locally by `setup_models.py` (not committed to Git):
-
 | Component | Upstream Model | License | Disk Size | Notes |
 | :--- | :--- | :--- | ---: | :--- |
 | **Gujarati + Gujlish ASR** | [`udgamlabs/shruti-gujarati`](https://huggingface.co/udgamlabs/shruti-gujarati) | Apache-2.0 | 28.4 MB | Ultra-fast; writes English words in Latin script inside Gujarati sentences |
-| **Literary / Hotword ASR** | [`ARTPARK-IISc/SraVaani-1.5`](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5) via [`SumanthBolle/SraVaani-1.5-sherpa-onnx-int8`](https://huggingface.co/SumanthBolle/SraVaani-1.5-sherpa-onnx-int8) | MIT | 479.4 MB | SHA-256 verified; supports `bpe.vocab` custom hotwords |
+| **Pure Gujarati ASR** | [`ARTPARK-IISc/SraVaani-1.5`](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5) via [`SumanthBolle/SraVaani-1.5-sherpa-onnx-int8`](https://huggingface.co/SumanthBolle/SraVaani-1.5-sherpa-onnx-int8) | MIT | 479.4 MB | SHA-256 verified; supports optional `hotwords` via `config.json` |
 | **Auto Punctuation & Casing** | [`Horizon-Labs/punctuation-restoration-small`](https://huggingface.co/Horizon-Labs/punctuation-restoration-small) (INT8 ONNX) | Apache-2.0 | 288.9 MB | 88 languages including Gujarati & English (`. , ? : -`) |
-
----
-
-## Microsoft Word & Privacy Checklist
-
-1. **Font:** Use a Unicode Gujarati font in Word — **`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**. (Legacy non-Unicode fonts won't display dictated Unicode text.)
-2. **Avoid Word's built-in Dictate button** — it sends voice audio to Microsoft's servers.
-3. **Word saving & privacy:** Turn off **AutoSave / OneDrive**, save `.docx` files locally, and disable **Connected experiences** (`File → Options → Trust Center → Privacy Options`).
-4. **Windows Clipboard:** Turn off **Sync across devices** (`Settings → System → Clipboard`).
-5. **Extra lock:** Block `.venv\Scripts\pythonw.exe` in Windows Firewall (**Outbound Rules**) to enforce zero network traffic at the OS level.
 
 ---
 
 ## Documentation Index
 
-- **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — friendly guide for writers (daily workflow, engine choice, hotwords, troubleshooting).
-- **[docs/INSTALLATION.md](docs/INSTALLATION.md)** — fresh install, offline PC transfer, Firewall lock, updates & uninstall.
+- **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — friendly writer's guide (daily workflow, engine choice, bilingual tips, troubleshooting).
+- **[docs/INSTALLATION.md](docs/INSTALLATION.md)** — installer, source setup, offline PC transfer, Firewall lock & uninstall.
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — technical design, Mermaid diagrams, threading, memory & privacy invariants.
 - **[AGENTS.md](AGENTS.md)** — repository guide and guardrails for contributors and AI coding agents.
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** — how to test, edit, and submit pull requests.
@@ -127,39 +117,34 @@ All models are downloaded locally by `setup_models.py` (not committed to Git):
 ## Project Structure
 
 ```text
-BookWrite/
-├── main.py                              # Entry point (offline env, DPI, single-instance mutex)
-├── setup_models.py                      # One-time downloader + SHA-256 checks + Shruti DLL warmup
-├── requirements.txt                     # Python dependencies (tokenizers pinned <1.0.0)
-├── config.example.json                  # Safe default settings template (committed)
-├── Setup BookWrite Voice.bat            # One-click Windows installer
-├── Start BookWrite Voice.bat            # Normal launcher (pythonw, no console)
-├── Start BookWrite Voice (Debug).bat    # Console launcher for troubleshooting
+guj-offline-asr/
+├── main.py                        # Entry point (offline env, DPI, single-instance mutex, --self-test)
+├── setup_models.py                # One-time downloader + SHA-256 checks + Shruti DLL warmup
+├── requirements.txt               # Python dependencies (tokenizers pinned <1.0.0)
+├── config.example.json            # Safe default settings template
+├── Setup DFlow.bat                # One-click source setup (Windows)
+├── Start DFlow.bat                # Normal launcher (pythonw, no console)
+├── Start DFlow (Debug).bat        # Console launcher for troubleshooting
 ├── app/
-│   ├── config.py                        # Offline env enforcement + AppConfig load/save
-│   ├── audio.py                         # In-memory 16 kHz recorder + pause-aware chunker
-│   ├── engines.py                       # SraVaani 1.5 & Shruti Gujarati wrappers
-│   ├── punctuate.py                     # Offline ONNX multilingual punctuator + English casing
-│   ├── hotkeys.py                       # Hybrid global hotkey hook + 140 ms debounce
-│   ├── paste.py                         # Win32 UTF-16 clipboard paste + WS_EX_NOACTIVATE
-│   ├── pill.py                          # Vertical capsule, waveform bar, tooltip, white menu
-│   └── ui.py                            # Settings window, tray icon, RAM standby & chunk worker
+│   ├── config.py                  # Offline env enforcement + AppConfig (DFlow paths)
+│   ├── audio.py                   # Auto-detect mic + in-memory 16 kHz recorder & pause chunker
+│   ├── engines.py                 # Shruti Gujarati & SraVaani 1.5 wrappers
+│   ├── punctuate.py               # Offline ONNX multilingual punctuator + English casing
+│   ├── hotkeys.py                 # Hybrid global hotkey hook (Hold + 2× tap, 140 ms debounce)
+│   ├── paste.py                   # Win32 UTF-16 clipboard paste + WS_EX_NOACTIVATE
+│   ├── pill.py                    # Single mic capsule, 3 magnetic snap zones, white popup menu
+│   └── ui.py                      # Warm-white DFlow UI (Home / Settings / Guide & Privacy)
 ├── installer/
-│   ├── make_icon.py                     # Generates multi-size assets/icon.ico
-│   ├── BookWriteVoice.spec              # PyInstaller spec (--onedir, bundled DLLs)
-│   ├── BookWriteVoice.iss               # Inno Setup 6 wizard script
-│   └── build_installer.ps1              # One-command build + frozen offline self-test
-├── assets/
-│   └── icon.ico                         # Multi-resolution app/installer icon
-├── tests/
-│   └── smoke_test.py                    # Reproducible offline verification suite
-├── docs/
-│   ├── ARCHITECTURE.md                  # Mermaid diagrams & technical design
-│   ├── INSTALLATION.md                  # Setup, transfer, firewall & uninstall guide
-│   └── USER_GUIDE.md                    # Writer-focused handbook
-├── AGENTS.md                            # Agent/contributor invariants & commands
-├── CONTRIBUTING.md                      # Contribution workflow
-└── LICENSE                              # MIT License (+ model license summary)
+│   ├── make_icon.py               # Generates multi-size assets/icon.ico
+│   ├── DFlow.spec                 # PyInstaller spec (--onedir, bundled DLLs)
+│   ├── DFlow.iss                  # Inno Setup 6 wizard script
+│   └── build_installer.ps1        # One-command build + frozen offline self-test
+├── assets/icon.ico                # App & installer icon
+├── tests/smoke_test.py            # Reproducible offline verification suite
+├── docs/                          # ARCHITECTURE.md, INSTALLATION.md, USER_GUIDE.md
+├── AGENTS.md                      # Agent/contributor invariants & commands
+├── CONTRIBUTING.md                # Contribution workflow
+└── LICENSE                        # MIT License (+ model license summary)
 ```
 
 ## License

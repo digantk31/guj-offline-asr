@@ -6,10 +6,14 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+APP_NAME = "DFlow"
+APP_VERSION = "1.0.0"
+APP_TAGLINE = "Offline Gujarati & English Voice"
+
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 if IS_FROZEN:
     BASE_DIR = Path(sys.executable).resolve().parent
-    DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "BookWriteVoice"
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "DFlow"
 else:
     BASE_DIR = Path(__file__).resolve().parent.parent
     DATA_DIR = BASE_DIR
@@ -37,24 +41,18 @@ def _find_bundled_asset(rel_path: str) -> Path | None:
 APP_ICON_PATH = _find_bundled_asset("assets/icon.ico")
 
 HOTKEY_PRESETS: dict[str, str] = {
-    "lctrl+lshift": "L-Ctrl + L-Shift  (Hold / +X / 2×)",
-    "right_ctrl": "Right Ctrl  (Hold / Push-to-Talk)",
-    "right_alt": "Right Alt  (Hold / Push-to-Talk)",
-    "lctrl+lalt": "L-Ctrl + L-Alt  (Hold / +X / 2×)",
-    "ctrl+alt+z": "Ctrl + Alt + Z",
-    "scroll_lock": "Scroll Lock",
-    "pause": "Pause / Break",
+    "lctrl+lshift": "Left Ctrl + Left Shift (Recommended)",
+    "right_ctrl": "Right Ctrl (Hold to speak)",
+    "right_alt": "Right Alt (Hold to speak)",
 }
 
 HOTKEY_SHORT: dict[str, str] = {
     "lctrl+lshift": "L-Ctrl + L-Shift",
     "right_ctrl": "Right Ctrl",
     "right_alt": "Right Alt",
-    "lctrl+lalt": "L-Ctrl + L-Alt",
-    "ctrl+alt+z": "Ctrl + Alt + Z",
-    "scroll_lock": "Scroll Lock",
-    "pause": "Pause",
 }
+
+VALID_DOCKS = ("left", "right", "bottom")
 
 
 def enforce_offline_env() -> None:
@@ -75,22 +73,24 @@ class AppConfig:
     engine: str = "shruti"  # "shruti" | "sravaani"
     hotkey: str = "lctrl+lshift"
     mode: str = "hybrid"  # "hybrid" | "push_to_talk" | "toggle"
-    mic_device: int | None = None  # None = system default
-    append_space: bool = True
-    restore_clipboard: bool = True
-    live_paste_long_session: bool = False  # False = paste full text cleanly on Done
+    mic_device: int | None = None  # None = Auto-detect
+    mic_device_name: str | None = None  # Remembered friendly name across USB/BT reconnects
+    append_space: bool = True  # Core behavior (always ON)
+    restore_clipboard: bool = True  # Core behavior (always ON)
+    auto_paste: bool = True  # Core behavior (always ON)
+    live_paste_long_session: bool = False  # False = paste full paragraph cleanly on Done
     auto_punctuate: bool = True  # Offline Gujarati + English punctuation & casing (. , ? : -)
-    low_ram_standby: bool = True  # Unload model when idle; wake automatically on hotkey
-    idle_unload_seconds: int = 120  # 2 minutes idle -> release model RAM
-    keep_session_history: bool = False  # RAM-only, never written to disk
-    auto_paste: bool = True
+    low_ram_standby: bool = True  # Unload models after idle; wake in parallel on hotkey
+    idle_unload_seconds: int = 600  # 10 minutes idle -> release model RAM
+    keep_session_history: bool = True  # RAM-only, shown on Home, wiped on quit
     show_pill: bool = True
+    pill_dock: str = "right"  # "left" | "right" | "bottom"
     pill_x: int | None = None
     pill_y: int | None = None
     num_threads: int = 4
-    hotwords: list[str] = field(default_factory=list)
+    hotwords: list[str] = field(default_factory=list)  # Advanced config.json option (hidden from UI)
     hotwords_score: float = 1.5
-    max_record_seconds: int = 3600  # Long sessions run cleanly via rolling pause chunking
+    max_record_seconds: int = 3600
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -107,12 +107,17 @@ def load_config() -> AppConfig:
         cfg = AppConfig(**valid)
         if cfg.engine not in ("sravaani", "shruti"):
             cfg.engine = "shruti"
-        if cfg.mode not in ("hybrid", "push_to_talk", "toggle"):
-            cfg.mode = "hybrid"
         if cfg.hotkey not in HOTKEY_PRESETS:
             cfg.hotkey = "lctrl+lshift"
+        cfg.mode = "hybrid" if cfg.hotkey == "lctrl+lshift" else "push_to_talk"
+        if cfg.pill_dock not in VALID_DOCKS:
+            cfg.pill_dock = "right"
         if cfg.max_record_seconds < 300:
             cfg.max_record_seconds = 3600
+        # Core UX invariants: always paste at cursor, add trailing space, restore user's clipboard
+        cfg.auto_paste = True
+        cfg.append_space = True
+        cfg.restore_clipboard = True
         return cfg
     except Exception:
         return AppConfig()

@@ -1,37 +1,36 @@
-# Writer's User Guide — guj-offline-asr
+# Writer's User Guide — guj-offline-asr (`DFlow`)
 
-A simple daily handbook for using **BookWrite Voice** (`guj-offline-asr`) with **Microsoft Word** (100% offline).
+A simple daily handbook for using **DFlow** (`guj-offline-asr`) with **Microsoft Word** — 100% offline.
 
 ---
 
 ## Daily Workflow
 
-1. Double-click **`Start BookWrite Voice.bat`**.
-   - A small vertical **floating capsule** appears on the right edge of your screen.
-   - It sits in **Low-RAM Standby** (slate dot, mic closed, ~0% CPU) until you speak.
-2. Open **Microsoft Word**, pick a Unicode Gujarati font (**`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**), and click where you want to write.
+1. Launch **DFlow** (Desktop shortcut or `Start DFlow.bat`).
+   - A single clean **floating mic pill** appears docked on the edge of your screen (slate dot = **Low-RAM Standby**, ~0% CPU).
+2. Click inside **Microsoft Word**, pick a Unicode Gujarati font (**`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**), and place your cursor.
 3. Speak naturally:
-   - **Quick sentence / line:** **Hold `Left Ctrl + Left Shift`** → speak → **release**. Punctuated text pastes right at your cursor!
-   - **Long paragraph / chapter:** Press **`Left Ctrl + Left Shift + X`** *(or **double-tap `Left Ctrl + Left Shift`**, or click the **mic pill**)*. Keep speaking as long as you like (up to 60 min); pauses transcribe silently in the background. Click **`Done`** (or tap `Left Ctrl + Left Shift`) when finished.
+   - **Short sentence / line:** **Hold `Left Ctrl + Left Shift`** → speak → **release**. Punctuated text pastes straight at your cursor!
+   - **Long paragraph / chapter:** **Double-tap `Left Ctrl + Left Shift`** *(or click the floating **mic pill**)*. Keep speaking as long as you like (up to 60 min). Click **`Done`** (or tap `Left Ctrl + Left Shift`) when finished.
    - **Made a mistake / interrupted?** Press **`Esc`** or click **`✕`** on the pill to cancel without pasting.
 
-> **Tip:** You can drag the floating capsule anywhere on your screen — it remembers its position!
+> **Dock the pill your way:** Drag the mic pill to snap cleanly to the **Left edge**, **Right edge**, or **Bottom center** (it flips horizontal at the bottom!).
 
 ---
 
-## Floating Pill Menu (Click the Bottom Circle Button or Right-Click)
+## Floating Pill Menu (Click `⋯` or Right-Click the Pill)
 
 | Item | What It Does |
 | :--- | :--- |
-| **Hide for 1 hour** | Hides the pill, pauses shortcuts, and unloads models for 60 minutes (auto-returns afterwards, or restore from the system tray icon). |
-| **Settings** | Opens the full window (engine, shortcut, mic, custom words, toggles, scratchpad). |
-| **Microphone ▸** | Switch headsets/mics live with a checkmark on the active device. |
-| **Speech engine ▸** | Switch instantly between **Shruti Gujarati** and **SraVaani 1.5**. |
-| **Transcript history** | Opens the **RAM-only** history tab (automatically cleared when you quit). |
+| **Hide for 1 hour** | Hides the pill and unloads models for 60 minutes (auto-returns afterwards, or restore from the system tray). |
+| **Settings** | Opens the warm-white Settings screen (Engine, Microphone, Shortcut, 5 simple toggles with English + ગુજરાતી **`?`** popups). |
+| **Microphone ▸** | **`Auto-detect`** (automatically picks connected Bluetooth/USB/wired headsets!) + manual list + live **`Mic in use:`** footer. |
+| **Speech engine ▸** | Switch instantly between **Shruti** (fast Gujlish) and **SraVaani 1.5** (pure Gujarati). |
+| **Transcript history** | Opens **Home → Today's Dictations** (RAM-only, cleared on exit). |
 | **Paste last transcript** | Re-pastes your previous dictation directly at your cursor without losing focus. |
-| **Quit** | Exits the entire app cleanly (mic, pill, hotkeys, and tray icon). |
+| **Quit DFlow** | Exits cleanly (mic, pill, hotkeys, and tray icon). |
 
-*(Clicking the **`X`** button on the Settings window hides it back to the floating pill so it stays ready while you write.)*
+*(Clicking the **`X`** button on the main window hides it back to the floating pill so it stays ready while you write.)*
 
 ---
 
@@ -39,21 +38,22 @@ A simple daily handbook for using **BookWrite Voice** (`guj-offline-asr`) with *
 
 | Use Case | Best Engine | Why |
 | :--- | :--- | :--- |
-| **Mixed Gujarati + English ("Gujlish")** or everyday drafting | **Shruti Gujarati** *(28 MB)* | Ultra-fast on any laptop; writes English words in English letters (e.g., *"meeting માટે laptop લઈને આવજો"*). |
-| **Pure formal / literary Gujarati** or novels with specific names | **SraVaani 1.5** *(479 MB)* | Larger Indian-language model; supports **Custom Words (hotwords)** for character names and places. |
-| **Pure English passages** | Either works well | Both pair with offline auto-punctuation and English capitalization (`I`, sentence starts, `I'm`). |
-
-### Using Custom Words (Hotwords)
-In **Settings → Custom Words**, type comma-separated character names, village names, or book terms (e.g., `કાંતિભાઈ, અમદાવાદ, BookWrite`), then click **`Apply Words`**. This boosts recognition accuracy when using **SraVaani 1.5**.
+| **Mixed Gujarati + English ("Gujlish")** or everyday drafting | **Shruti** *(28 MB)* | Ultra-fast on any laptop; writes English words in English letters (e.g., *"meeting માટે laptop લઈને આવજો"*). |
+| **Pure formal / literary Gujarati** novels & articles | **SraVaani 1.5** *(479 MB)* | Larger Indian-language model trained for formal Gujarati prose. |
 
 ---
 
-## Tips for Best Accuracy
+## The 5 Settings Toggles
 
-- **Use a decent headset mic** in a quiet room (laptop built-in mics pick up fan/room echo).
-- **Pause briefly between sentences** in Long Session mode — the background worker splits cleanly at pauses.
-- **Check your auto-punctuation toggle:** Leave **`Auto punctuation (. , ? : -) & English casing`** ON for polished `.`, `,`, `?` output. Uncheck it if you prefer raw unpunctuated text.
-- **Proofread light edits:** Small offline models can occasionally confuse similar-sounding Gujarati words (e.g., `ઉછીની` vs `ઓછીની`) or add an extra word in noisy rooms — speaking clearly a few sentences at a time keeps edits fast.
+Click the **`?`** circle beside any toggle in **Settings** to read a plain explanation in both **English and ગુજરાતી**:
+
+1. **Auto punctuation & English casing** *(ON)* — adds `.`, `,`, `?`, `:`, `-` and capitalizes `I` / sentence starts.
+2. **Show floating mic pill** *(ON)* — shows/hides the floating mic button.
+3. **Session history (RAM only)** *(ON)* — shows Today's Dictations on Home; wiped automatically on quit.
+4. **Low-RAM standby** *(ON)* — unloads models after 10 min idle; wakes in parallel the instant you speak.
+5. **Live paste on pause** *(OFF)* — OFF pastes the whole paragraph cleanly on `Done`; ON pastes after every pause.
+
+*(Core behaviors — paste at cursor, trailing space, and preserving your clipboard — are always ON automatically.)*
 
 ---
 
@@ -61,10 +61,8 @@ In **Settings → Custom Words**, type comma-separated character names, village 
 
 | Symptom | Fix |
 | :--- | :--- |
-| **Mic bar stays flat while speaking** | Open pill menu → **Microphone** (or Settings → **Refresh Mics**) and pick your headset mic instead of `System Default`. |
-| **Text displays as boxes or garbled letters in Word** | Switch Word's font to **`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**. |
-| **First dictation after 2 min idle feels slightly delayed** | Normal — Low-RAM Standby wakes the model while the mic records immediately (Shruti ~0.3s, SraVaani ~2s, Punctuator ~2.6s). Uncheck **Low-RAM standby** if you prefer keeping models loaded constantly. |
-| **Pill disappeared** | Check the Windows system tray (`^` arrow near the clock) → right-click **BookWrite Voice** → **Show Floating Pill**, or relaunch `Start BookWrite Voice.bat`. |
-| **App won't start / shows error** | Double-click **`Start BookWrite Voice (Debug).bat`** to view the console message. |
-| **Windows Smart App Control blocks Shruti** | Switch to **SraVaani 1.5** (pure ONNX via `sherpa-onnx`, zero dynamic C downloads). |
-| **Claude Desktop / Notepad menus pop up** | Make sure Shortcut is set to **`L-Ctrl + L-Shift`** (no `Alt` key!). |
+| **Wrong mic selected / flat waveform** | Open pill `⋯` menu → **Microphone** and check **`Mic in use:`** (or click **Refresh** in Settings). |
+| **Boxes or garbled Gujarati in Word** | Switch Word's font to **`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**. |
+| **First dictation after 10 min idle takes ~1 s** | Normal — Low-RAM Standby wakes both models in parallel while you speak. Turn off **Low-RAM standby** for zero cold delay. |
+| **Pill disappeared** | Right-click **DFlow** in the Windows system tray (`^` near clock) → **Show Floating Pill**. |
+| **SmartScreen prompt on install** | Unsigned community build — click **More info → Run anyway**. |

@@ -13,15 +13,17 @@ from .audio import SAMPLE_RATE, split_audio_for_asr
 from .config import SHRUTI_DIR, SRAVAANI_DIR
 
 ENGINE_META: dict[str, dict[str, str]] = {
-    "sravaani": {
-        "label": "SraVaani 1.5 (Recommended — Gujarati + English, MIT)",
-        "short": "SraVaani 1.5",
-        "detail": "~458M INT8 FastConformer TDT • Best for literary/formal Gujarati, English & mixed speech • Supports custom hotwords",
-    },
     "shruti": {
-        "label": "Shruti Gujarati (Ultra-fast — Gujlish & English, Apache-2.0)",
+        "label": "Shruti",
         "short": "Shruti",
-        "detail": "~56M (~30 MB) • Fastest on any CPU • Keeps English words in English letters inside Gujarati sentences",
+        "badge": "Fast · Gujlish",
+        "detail": "Ultra-fast on any laptop. Best for Gujarati + English mixed sentences.",
+    },
+    "sravaani": {
+        "label": "SraVaani 1.5",
+        "short": "SraVaani 1.5",
+        "badge": "Accurate · Pure Gujarati",
+        "detail": "Best for formal Gujarati books, stories, and pure English passages.",
     },
 }
 

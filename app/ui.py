@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import math
 import os
 import queue
 import threading
@@ -11,12 +12,19 @@ from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageTk
 
-from .audio import SAMPLE_RATE, AudioRecorder, list_input_devices
+from .audio import (
+    SAMPLE_RATE,
+    AudioRecorder,
+    list_input_devices,
+    resolve_effective_mic,
+)
 from .config import (
     APP_ICON_PATH,
-    BASE_DIR,
+    APP_NAME,
+    APP_TAGLINE,
+    APP_VERSION,
     CONFIG_PATH,
     HOTKEY_PRESETS,
     HOTKEY_SHORT,
@@ -41,18 +49,116 @@ try:
 except Exception:
     pystray = None
 
-BG = "#14171D"
-CARD = "#1D222B"
-CARD_BORDER = "#2C3340"
-TEXT = "#F1F3F7"
-MUTED = "#98A2B3"
-ACCENT = "#F59E0B"
-ACCENT_HOVER = "#D97706"
-GREEN = "#22C55E"
-MINT = "#5EEAD4"
-SLATE_DOT = "#94A3B8"
+# Warm off-white Wispr-Flow-inspired palette
+BG = "#FAF9F6"
+SIDEBAR_BG = "#F3F1EC"
+CARD = "#FFFFFF"
+CARD_ALT = "#F8F7F4"
+BORDER = "#E6E3DC"
+BORDER_STRONG = "#D4D0C7"
+TEXT = "#18181B"
+MUTED = "#71717A"
+SUBTLE = "#A1A1AA"
+MINT = "#10B981"
+MINT_SOFT = "#ECFDF5"
+MINT_DARK = "#059669"
+AMBER = "#F59E0B"
+AMBER_SOFT = "#FFFBEB"
 RED = "#EF4444"
-INPUT_BG = "#11141A"
+RED_SOFT = "#FEF2F2"
+SLATE_DOT = "#94A3B8"
+KEYCAP_BG = "#F4F4F5"
+KEYCAP_BORDER = "#D4D4D8"
+
+# Plain English + Gujarati help text for the 5 Settings toggles (shown on '?' click)
+PREFERENCE_INFO: list[dict[str, str]] = [
+    {
+        "key": "auto_punctuate",
+        "title": "Auto punctuation & English casing",
+        "short": "Adds . , ? : - and capitalizes English 'I' & sentences.",
+        "en": (
+            "Automatically adds full stops (.), commas (,), question marks (?), colons (:), "
+            "and hyphens (-) after you speak. It also capitalizes English 'I', \"I'm\", and "
+            "sentence starts while leaving Gujarati script unchanged.\n\n"
+            "Turn OFF only if you prefer raw text without automatic symbols."
+        ),
+        "gu": (
+            "તમે બોલો તે પછી આપોઆપ પૂર્ણવિરામ (.), અલ્પવિરામ (,), પ્રશ્નાર્થચિહ્ન (?), "
+            "કોલન (:) અને ડેશ (-) મૂકે છે. English માં 'I', \"I'm\" અને વાક્યની શરૂઆતનો અક્ષર "
+            "Capital કરે છે; ગુજરાતી લખાણ બિલકુલ બદલાતું નથી.\n\n"
+            "જો તમારે વગર symbols વાળું સાદું લખાણ જોઈતું હોય તો જ OFF કરો."
+        ),
+    },
+    {
+        "key": "show_pill",
+        "title": "Show floating mic pill",
+        "short": "Keeps the small mic button docked on Left, Right, or Bottom edge.",
+        "en": (
+            "Shows the sleek floating mic capsule on the side or bottom of your screen. "
+            "Drag it to snap cleanly to the Left edge, Right edge, or Bottom center. "
+            "Clicking it starts a Long Session without stealing focus from Microsoft Word.\n\n"
+            "Even if hidden, your keyboard shortcuts still work everywhere."
+        ),
+        "gu": (
+            "Screen ની Left, Right અથવા Bottom બાજુએ નાનું mic બટન દેખાડે છે. "
+            "તેને drag કરીને Left, Right અથવા Bottom માંથી કોઈપણ 1 જગ્યાએ set કરી શકાય છે. "
+            "તેના પર click કરવાથી Microsoft Word માંથી cursor હટ્યા વગર Long Session શરૂ થાય છે.\n\n"
+            "આ OFF હોય તો પણ keyboard shortcut બધી apps માં કામ કરશે."
+        ),
+    },
+    {
+        "key": "keep_session_history",
+        "title": "Session history (RAM only)",
+        "short": "Shows Today's Dictations on Home — wiped automatically on quit.",
+        "en": (
+            "Keeps today's dictated sentences visible on the Home screen so you can quickly "
+            "Copy or Re-paste anything if you forgot where your cursor was.\n\n"
+            "For privacy, history lives ONLY in memory (RAM) — it is NEVER saved to any file "
+            "and is wiped completely when you quit DFlow."
+        ),
+        "gu": (
+            "આજના બોલેલા બધા વાક્યો Home screen પર બતાવે છે, જેથી ભૂલથી ખોટી જગ્યાએ paste થાય "
+            "તો તરત Copy અથવા Paste કરી શકો.\n\n"
+            "સંપૂર્ણ Privacy માટે આ history ફક્ત RAM (memory) માં જ રહે છે — કોઈ file માં save "
+            "થતી નથી અને DFlow Quit કરતા જ આપોઆપ ભૂંસાઈ જાય છે."
+        ),
+    },
+    {
+        "key": "low_ram_standby",
+        "title": "Low-RAM standby",
+        "short": "Frees memory after 10 min idle; wakes automatically when you speak.",
+        "en": (
+            "When you stop dictating for 10 minutes, DFlow unloads the AI models from RAM "
+            "so your laptop stays cool and fast. The instant you press your shortcut, the mic "
+            "starts recording immediately while the models wake in the background.\n\n"
+            "Turn OFF if you have 16+ GB RAM and want zero wait on the first sentence."
+        ),
+        "gu": (
+            "10 મિનિટ સુધી dictation ન કરો તો DFlow AI models ને RAM માંથી બંધ કરી દે છે, "
+            "જેથી laptop ઝડપી અને ઠંડું રહે. Shortcut દબાવતાં જ mic તરત ચાલુ થાય છે અને "
+            "બોલતા સમયે જ models પાછળથી wake થઈ જાય છે.\n\n"
+            "જો laptop માં 16 GB કે વધુ RAM હોય અને પહેલું વાક્ય પણ તરત જ જોઈતું હોય તો OFF કરી શકો."
+        ),
+    },
+    {
+        "key": "live_paste_long_session",
+        "title": "Live paste on pause (Long Session)",
+        "short": "Off = paste full paragraph on Done. On = paste after each pause.",
+        "en": (
+            "Controls how Long Session writes into Word:\n"
+            "• OFF (Recommended): Waits until you click Done, then punctuates the whole "
+            "paragraph together and pastes cleanly in one step.\n"
+            "• ON: Pastes each sentence as soon as you pause for ~1 second — stay inside Word "
+            "while speaking so text doesn't go into another window."
+        ),
+        "gu": (
+            "Long Session દરમિયાન Word માં text કેવી રીતે લખાય તે નક્કી કરે છે:\n"
+            "• OFF (ભલામણ): તમે Done click કરો ત્યારે આખા paragraph માં યોગ્ય punctuation મૂકીને "
+            "એકસાથે clean paste કરે છે.\n"
+            "• ON: દરેક ~1 second ના pause પછી તરત paste કરે છે — બોલતા સમયે Word માં જ cursor રાખવું."
+        ),
+    },
+]
 
 
 def pick_gujarati_font(root: tk.Tk) -> str:
@@ -74,29 +180,116 @@ def pick_ui_font(root: tk.Tk) -> str:
 def make_tray_image(color_hex: str) -> Image.Image:
     size = 64
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    draw.ellipse((4, 4, size - 4, size - 4), fill="#1D222B", outline=color_hex, width=4)
-    draw.rounded_rectangle((24, 15, 40, 38), radius=8, fill=color_hex)
-    draw.arc((18, 22, 46, 46), start=0, end=180, fill=color_hex, width=3)
-    draw.line((32, 46, 32, 52), fill=color_hex, width=3)
-    draw.line((24, 52, 40, 52), fill=color_hex, width=3)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((4, 4, size - 4, size - 4), radius=16, fill="#18181B", outline=color_hex, width=4)
+    d.rounded_rectangle((24, 15, 40, 36), radius=8, fill="#FFFFFF")
+    d.arc((18, 22, 46, 44), start=0, end=180, fill=color_hex, width=3)
+    d.line((32, 44, 32, 51), fill=color_hex, width=3)
+    d.line((24, 51, 40, 51), fill=color_hex, width=3)
     return img
 
 
-class BookWriteApp:
+def make_brand_badge(size: int = 34, bg_hex: str = SIDEBAR_BG, scale: int = 4) -> ImageTk.PhotoImage:
+    s = size * scale
+    img = Image.new("RGBA", (s, s), bg_hex)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((0, 0, s - 1, s - 1), radius=int(s * 0.28), fill="#18181B")
+    cx, cy = s // 2, s // 2
+    mw, mt, mb = int(s * 0.13), int(s * 0.20), int(s * 0.55)
+    d.rounded_rectangle((cx - mw, mt, cx + mw, mb), radius=mw, fill="#FFFFFF")
+    aw, at, ab = int(s * 0.24), int(s * 0.34), int(s * 0.67)
+    st = max(2, int(s * 0.065))
+    d.arc((cx - aw, at, cx + aw, ab), start=0, end=180, fill=MINT, width=st)
+    d.line((cx, int(s * 0.66), cx, int(s * 0.80)), fill=MINT, width=st)
+    d.line((cx - int(s * 0.15), int(s * 0.80), cx + int(s * 0.15), int(s * 0.80)), fill=MINT, width=st)
+    return ImageTk.PhotoImage(img.resize((size, size), Image.LANCZOS).convert("RGB"))
+
+
+def make_toggle_image(is_on: bool, bg_hex: str = CARD, scale: int = 4) -> ImageTk.PhotoImage:
+    W, H = 44, 24
+    img = Image.new("RGBA", (W * scale, H * scale), bg_hex)
+    d = ImageDraw.Draw(img)
+    track = MINT if is_on else "#D4D4D8"
+    d.rounded_rectangle((0, 0, W * scale - 1, H * scale - 1), radius=12 * scale, fill=track)
+    r = 9 * scale
+    cx = (W - 12) * scale if is_on else 12 * scale
+    cy = 12 * scale
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill="#FFFFFF")
+    return ImageTk.PhotoImage(img.resize((W, H), Image.LANCZOS).convert("RGB"))
+
+
+def make_help_circle_image(bg_hex: str = CARD, hovered: bool = False, scale: int = 4) -> ImageTk.PhotoImage:
+    size = 20
+    s = size * scale
+    img = Image.new("RGBA", (s, s), bg_hex)
+    d = ImageDraw.Draw(img)
+    bd = TEXT if hovered else "#A1A1AA"
+    fill = "#F4F4F5" if hovered else bg_hex
+    d.ellipse((1 * scale, 1 * scale, (size - 1) * scale, (size - 1) * scale), fill=fill, outline=bd, width=int(1.4 * scale))
+    small = img.resize((size, size), Image.LANCZOS).convert("RGB")
+    return ImageTk.PhotoImage(small)
+
+
+def make_ui_icon(kind: str, color: str, bg_hex: str, size: int = 16, scale: int = 4) -> ImageTk.PhotoImage:
+    s = size * scale
+    img = Image.new("RGBA", (s, s), bg_hex)
+    d = ImageDraw.Draw(img)
+    w = max(1, int(1.55 * scale))
+
+    if kind == "home":
+        d.polygon([(8 * scale, 2 * scale), (2 * scale, 7 * scale), (14 * scale, 7 * scale)], outline=color, width=w)
+        d.rectangle((3.5 * scale, 7 * scale, 12.5 * scale, 14 * scale), outline=color, width=w)
+        d.rectangle((6.8 * scale, 10 * scale, 9.2 * scale, 14 * scale), fill=color)
+    elif kind == "gear":
+        cx, cy = 8 * scale, 8 * scale
+        for i in range(8):
+            ang = i * math.pi / 4
+            d.line(
+                (cx + math.cos(ang) * 4.2 * scale, cy + math.sin(ang) * 4.2 * scale,
+                 cx + math.cos(ang) * 6.5 * scale, cy + math.sin(ang) * 6.5 * scale),
+                fill=color, width=int(2.1 * scale),
+            )
+        d.ellipse((3.8 * scale, 3.8 * scale, 12.2 * scale, 12.2 * scale), fill=bg_hex, outline=color, width=w)
+        d.ellipse((6.2 * scale, 6.2 * scale, 9.8 * scale, 9.8 * scale), outline=color, width=w)
+    elif kind == "shield":
+        d.polygon(
+            [(8 * scale, 2 * scale), (13.2 * scale, 4.2 * scale), (12.4 * scale, 9.8 * scale),
+             (8 * scale, 14 * scale), (3.6 * scale, 9.8 * scale), (2.8 * scale, 4.2 * scale)],
+            outline=color, width=w,
+        )
+        d.line((5.6 * scale, 8.2 * scale, 7.3 * scale, 10 * scale, 10.6 * scale, 6.4 * scale), fill=color, width=w)
+    elif kind == "copy":
+        d.rounded_rectangle((5.5 * scale, 5 * scale, 13.5 * scale, 14 * scale), radius=1.5 * scale, outline=color, width=w)
+        d.line((10.5 * scale, 5 * scale, 10.5 * scale, 2.5 * scale, 2.5 * scale, 2.5 * scale, 2.5 * scale, 10.5 * scale, 5.5 * scale, 10.5 * scale), fill=color, width=w)
+    elif kind == "paste":
+        d.rounded_rectangle((2.5 * scale, 3 * scale, 11.5 * scale, 14 * scale), radius=1.5 * scale, outline=color, width=w)
+        d.rounded_rectangle((5 * scale, 1.5 * scale, 9 * scale, 4 * scale), radius=1 * scale, fill=bg_hex, outline=color, width=w)
+        d.line((7.5 * scale, 9 * scale, 14.5 * scale, 9 * scale), fill=color, width=w)
+        d.line((12 * scale, 6.6 * scale, 14.5 * scale, 9 * scale, 12 * scale, 11.4 * scale), fill=color, width=w)
+    elif kind == "pill":
+        d.rounded_rectangle((5 * scale, 2 * scale, 11 * scale, 14 * scale), radius=3 * scale, outline=color, width=w)
+        d.ellipse((6.8 * scale, 4.2 * scale, 9.2 * scale, 6.6 * scale), fill=color)
+    elif kind == "quit":
+        d.arc((3 * scale, 3.5 * scale, 13 * scale, 13.5 * scale), start=-50, end=230, fill=color, width=w)
+        d.line((8 * scale, 1.8 * scale, 8 * scale, 7.6 * scale), fill=color, width=w)
+
+    return ImageTk.PhotoImage(img.resize((size, size), Image.LANCZOS).convert("RGB"))
+
+
+class DFlowApp:
     def __init__(self) -> None:
         self.cfg: AppConfig = load_config()
         self.root = tk.Tk()
-        self.root.title("BookWrite Voice — Offline Gujarati & English Dictation")
+        self.root.title(f"{APP_NAME} — {APP_TAGLINE}")
         self.root.configure(bg=BG)
-        self.root.geometry("800x760")
-        self.root.minsize(740, 660)
+        self.root.geometry("940x680")
+        self.root.minsize(820, 580)
         if APP_ICON_PATH is not None:
             try:
                 self.root.iconbitmap(str(APP_ICON_PATH))
             except Exception:
                 pass
-        # Wispr-Flow-style background standby: X hides to floating pill & tray; use menu -> Quit to exit!
+        # Closing X softly hides to the floating mic pill (Wispr Flow style)
         self.root.protocol("WM_DELETE_WINDOW", self.minimize_to_pill)
 
         self.ui_font = pick_ui_font(self.root)
@@ -117,19 +310,32 @@ class BookWriteApp:
         self._engine_loading = False
         self._engine_loaded_event = threading.Event()
         self._engine_version = 0
+
         self._punct: OfflinePunctuator | None = None
         self._punct_lock = threading.Lock()
+        self._punct_loading = False
+        self._punct_loaded_event = threading.Event()
+        self._punct_version = 0
         self._last_activity = time.monotonic()
 
-        self._history: list[tuple[str, str, str]] = []
-        self._last_transcript: str = ""
+        self._history: list[tuple[str, str, str]] = []  # (time, engine_short, text) RAM-only
+        self._words_today = 0
+        self._last_transcript = ""
         self._level = 0.0
         self._tray = None
         self._quitting = False
         self._devices: list[tuple[int, str]] = []
-        self._last_external_hwnd: int = 0
-        self._snoozed_until: float = 0.0
+        self._active_mic_label = "Auto-detect"
+        self._last_external_hwnd = 0
+        self._snoozed_until = 0.0
         self._restore_job: str | None = None
+        self._current_page = "home"
+
+        # Cache PhotoImages so Tkinter never garbage-collects them
+        self._icons: dict[str, ImageTk.PhotoImage] = {}
+        self._toggle_imgs: dict[bool, ImageTk.PhotoImage] = {}
+        self._help_imgs: dict[bool, ImageTk.PhotoImage] = {}
+        self._brand_img = make_brand_badge(34, bg_hex=SIDEBAR_BG)
 
         self._recorder = AudioRecorder(
             on_level=self._on_audio_level,
@@ -147,7 +353,9 @@ class BookWriteApp:
         )
 
         self._setup_styles()
-        self._build_ui()
+        self._build_shell()
+        self._refresh_mics()
+        self._show_page("home")
 
         self.pill = WisprPill(
             self.root,
@@ -156,30 +364,48 @@ class BookWriteApp:
             on_done_recording=self.finish_recording,
             on_cancel_recording=self.cancel_recording,
             on_build_menu_items=self._build_pill_menu_items,
-            on_moved=self._save_pill_position,
+            on_dock_changed=self._on_pill_dock_changed,
             get_tooltip_lines=self._get_tooltip_lines,
+            initial_dock=self.cfg.pill_dock,
         )
-        self.pill.place_initial(self.cfg.pill_x, self.cfg.pill_y)
         if not self.cfg.show_pill:
             self.pill.hide()
 
         self._setup_tray()
         self._hotkeys.configure(self.cfg.hotkey, self.cfg.mode)
         self._hotkeys.start()
-        self._refresh_mics()
-        self._update_hint()
 
         if self.cfg.low_ram_standby:
-            short = ENGINE_META[self.cfg.engine]["short"]
-            self._set_visual_state("standby", f"Standby (Low RAM) — press hotkey to wake {short}", SLATE_DOT)
+            self._set_visual_state("standby", "Standby · Low RAM", SLATE_DOT)
         else:
             self._ensure_engine_loading_async()
+            self._ensure_punct_loading_async()
 
         self.root.after(40, self._poll_events)
         self.root.after(70, self._tick_timer)
         self.root.after(150, self._track_foreground_window)
         self.root.after(250, self._poll_long_chunks)
         self.root.after(5000, self._check_idle_unload)
+
+    # ---------------- Icon helpers ----------------
+
+    def _icon(self, kind: str, color: str, bg: str) -> ImageTk.PhotoImage:
+        key = f"{kind}:{color}:{bg}"
+        if key not in self._icons:
+            self._icons[key] = make_ui_icon(kind, color, bg)
+        return self._icons[key]
+
+    def _toggle_img(self, is_on: bool) -> ImageTk.PhotoImage:
+        if is_on not in self._toggle_imgs:
+            self._toggle_imgs[is_on] = make_toggle_image(is_on, bg_hex=CARD)
+        return self._toggle_imgs[is_on]
+
+    def _help_img(self, hovered: bool) -> ImageTk.PhotoImage:
+        if hovered not in self._help_imgs:
+            self._help_imgs[hovered] = make_help_circle_image(bg_hex=CARD, hovered=hovered)
+        return self._help_imgs[hovered]
+
+    # ---------------- Hotkey tooltip ----------------
 
     def _enqueue_hotkey(self, kind: str) -> None:
         if kind != "cancel" and self._snoozed_until > time.monotonic():
@@ -190,16 +416,12 @@ class BookWriteApp:
         if self.cfg.mode == "hybrid" and self.cfg.hotkey == "lctrl+lshift":
             return [
                 ("Hold", "L-Ctrl + L-Shift"),
-                ("Long session:", "+ X  (or 2×)"),
-            ]
-        if self.cfg.mode == "hybrid" and self.cfg.hotkey == "lctrl+lalt":
-            return [
-                ("Hold", "L-Ctrl + L-Alt"),
-                ("Long session:", "+ X  (or 2×)"),
+                ("Long session:", "2× tap"),
             ]
         hk = HOTKEY_SHORT.get(self.cfg.hotkey, self.cfg.hotkey)
-        verb = "Hold" if self.cfg.mode == "push_to_talk" else "Dictate"
-        return [(verb, hk)]
+        return [("Hold", hk)]
+
+    # ---------------- Styles & Layout Shell ----------------
 
     def _setup_styles(self) -> None:
         style = ttk.Style(self.root)
@@ -207,547 +429,797 @@ class BookWriteApp:
             style.theme_use("clam")
         except Exception:
             pass
-        style.configure("TNotebook", background=BG, borderwidth=0)
         style.configure(
-            "TNotebook.Tab",
-            background=CARD,
-            foreground=MUTED,
-            padding=(16, 8),
-            font=(self.ui_font, 9, "bold"),
-            borderwidth=0,
-        )
-        style.map(
-            "TNotebook.Tab",
-            background=[("selected", CARD_BORDER)],
-            foreground=[("selected", TEXT)],
-        )
-        style.configure(
-            "TCombobox",
-            fieldbackground=INPUT_BG,
+            "DFlow.TCombobox",
+            fieldbackground=CARD_ALT,
             background=CARD,
             foreground=TEXT,
-            arrowcolor=TEXT,
-            bordercolor=CARD_BORDER,
+            arrowcolor=MUTED,
+            bordercolor=BORDER_STRONG,
+            lightcolor=BORDER_STRONG,
+            darkcolor=BORDER_STRONG,
+            padding=6,
         )
         style.map(
-            "TCombobox",
-            fieldbackground=[("readonly", INPUT_BG)],
+            "DFlow.TCombobox",
+            fieldbackground=[("readonly", CARD_ALT)],
             foreground=[("readonly", TEXT)],
-            selectbackground=[("readonly", INPUT_BG)],
+            selectbackground=[("readonly", CARD_ALT)],
             selectforeground=[("readonly", TEXT)],
         )
-
-    def _build_ui(self) -> None:
-        hdr = tk.Frame(self.root, bg=BG, padx=20, pady=12)
-        hdr.pack(fill="x")
-
-        title_col = tk.Frame(hdr, bg=BG)
-        title_col.pack(side="left")
-        tk.Label(
-            title_col,
-            text="BookWrite Voice",
-            bg=BG,
-            fg=TEXT,
-            font=(self.ui_font, 16, "bold"),
-        ).pack(anchor="w")
-        tk.Label(
-            title_col,
-            text="100% offline • Closing X hides to floating pill (use pill menu → Quit to exit)",
-            bg=BG,
-            fg=MUTED,
-            font=(self.ui_font, 8),
-        ).pack(anchor="w")
-
-        right_hdr = tk.Frame(hdr, bg=BG)
-        right_hdr.pack(side="right", anchor="center")
-
-        tk.Button(
-            right_hdr,
-            text="Quit App",
-            command=self.quit_app,
-            bg="#3B1D22",
-            fg="#FCA5A5",
-            activebackground="#55252C",
-            activeforeground="#FECACA",
-            relief="flat",
-            font=(self.ui_font, 8, "bold"),
-            padx=10,
-            pady=5,
-            cursor="hand2",
-        ).pack(side="left", padx=(0, 8))
-
-        tk.Label(
-            right_hdr,
-            text="●  OFFLINE ONLY",
-            bg="#122B1E",
-            fg=GREEN,
-            font=(self.ui_font, 8, "bold"),
-            padx=10,
-            pady=5,
-        ).pack(side="left")
-
-        self.nb = ttk.Notebook(self.root)
-        self.nb.pack(fill="both", expand=True, padx=16, pady=(0, 14))
-
-        self.tab_dictate = tk.Frame(self.nb, bg=BG, padx=12, pady=10)
-        self.tab_guide = tk.Frame(self.nb, bg=BG, padx=16, pady=14)
-        self.tab_history = tk.Frame(self.nb, bg=BG, padx=16, pady=14)
-        self.nb.add(self.tab_dictate, text="Dictate & Settings")
-        self.nb.add(self.tab_guide, text="Word & Privacy Guide")
-        self.nb.add(self.tab_history, text="Session History (RAM)")
-
-        self._build_dictate_tab(self.tab_dictate)
-        self._build_guide_tab(self.tab_guide)
-        self._build_history_tab(self.tab_history)
-
-    def _card(self, parent: tk.Widget, pady=(0, 8)) -> tk.Frame:
-        outer = tk.Frame(parent, bg=CARD_BORDER)
-        outer.pack(fill="x", pady=pady)
-        inner = tk.Frame(outer, bg=CARD, padx=14, pady=10)
-        inner.pack(fill="x", padx=1, pady=1)
-        return inner
-
-    def _build_dictate_tab(self, parent: tk.Frame) -> None:
-        sc = self._card(parent)
-        top_row = tk.Frame(sc, bg=CARD)
-        top_row.pack(fill="x")
-
-        self.status_dot = tk.Canvas(top_row, width=14, height=14, bg=CARD, highlightthickness=0)
-        self.status_dot.pack(side="left", padx=(0, 8))
-        self._main_dot = self.status_dot.create_oval(2, 2, 12, 12, fill=SLATE_DOT, outline="")
-
-        self.status_var = tk.StringVar(value="Standby (Low RAM)")
-        tk.Label(
-            top_row,
-            textvariable=self.status_var,
-            bg=CARD,
-            fg=TEXT,
-            font=(self.ui_font, 10, "bold"),
-        ).pack(side="left")
-
-        btn_grp = tk.Frame(top_row, bg=CARD)
-        btn_grp.pack(side="right")
-
-        self.cancel_btn = tk.Button(
-            btn_grp,
-            text="Cancel",
-            command=self.cancel_recording,
-            bg=CARD_BORDER,
-            fg=TEXT,
-            activebackground="#3A4354",
-            activeforeground=TEXT,
-            font=(self.ui_font, 9),
-            relief="flat",
-            padx=12,
-            pady=5,
-            cursor="hand2",
+        style.configure(
+            "Vertical.TScrollbar",
+            troughcolor=BG,
+            background="#D4D0C7",
+            borderwidth=0,
+            arrowsize=12,
         )
 
+    def _build_shell(self) -> None:
+        wrapper = tk.Frame(self.root, bg=BG)
+        wrapper.pack(fill="both", expand=True)
+
+        # Left sidebar
+        sb = tk.Frame(wrapper, bg=SIDEBAR_BG, width=204)
+        sb.pack(side="left", fill="y")
+        sb.pack_propagate(False)
+        tk.Frame(wrapper, bg=BORDER, width=1).pack(side="left", fill="y")
+
+        # Brand header
+        brand = tk.Frame(sb, bg=SIDEBAR_BG, padx=16, pady=18)
+        brand.pack(fill="x")
+        tk.Label(brand, image=self._brand_img, bg=SIDEBAR_BG).pack(side="left", padx=(0, 10))
+        btext = tk.Frame(brand, bg=SIDEBAR_BG)
+        btext.pack(side="left")
+        tk.Label(btext, text=APP_NAME, bg=SIDEBAR_BG, fg=TEXT, font=(self.ui_font, 14, "bold")).pack(anchor="w")
+        tk.Label(btext, text="● Offline only", bg=SIDEBAR_BG, fg=MINT_DARK, font=(self.ui_font, 8, "bold")).pack(anchor="w")
+
+        # Primary navigation (3 clean items)
+        nav_wrap = tk.Frame(sb, bg=SIDEBAR_BG, padx=10, pady=6)
+        nav_wrap.pack(fill="x")
+
+        self._nav_buttons: dict[str, tuple[tk.Frame, tk.Label, tk.Label, str]] = {}
+        nav_defs = [
+            ("home", "home", "Home"),
+            ("settings", "gear", "Settings"),
+            ("guide", "shield", "Guide & Privacy"),
+        ]
+        for key, icon_kind, label in nav_defs:
+            row = tk.Frame(nav_wrap, bg=SIDEBAR_BG, padx=12, pady=10, cursor="hand2")
+            row.pack(fill="x", pady=2)
+            ic_lbl = tk.Label(row, bg=SIDEBAR_BG)
+            ic_lbl.pack(side="left", padx=(0, 10))
+            txt_lbl = tk.Label(row, text=label, bg=SIDEBAR_BG, fg=TEXT, font=(self.ui_font, 10))
+            txt_lbl.pack(side="left")
+            for w in (row, ic_lbl, txt_lbl):
+                w.bind("<Button-1>", lambda _e, k=key: self._show_page(k))
+            self._nav_buttons[key] = (row, ic_lbl, txt_lbl, icon_kind)
+
+        # Bottom sidebar actions
+        bottom = tk.Frame(sb, bg=SIDEBAR_BG, padx=10, pady=12)
+        bottom.pack(side="bottom", fill="x")
+        tk.Frame(bottom, bg=BORDER, height=1).pack(fill="x", padx=6, pady=(0, 8))
+
+        def _sb_action(icon_kind: str, label: str, fg: str, cmd) -> None:
+            r = tk.Frame(bottom, bg=SIDEBAR_BG, padx=10, pady=7, cursor="hand2")
+            r.pack(fill="x", pady=1)
+            il = tk.Label(r, image=self._icon(icon_kind, fg, SIDEBAR_BG), bg=SIDEBAR_BG)
+            il.pack(side="left", padx=(0, 9))
+            tl = tk.Label(r, text=label, bg=SIDEBAR_BG, fg=fg, font=(self.ui_font, 9))
+            tl.pack(side="left")
+            for w in (r, il, tl):
+                w.bind("<Button-1>", lambda _e: cmd())
+
+        _sb_action("pill", "Minimize to Pill", MUTED, self.minimize_to_pill)
+        _sb_action("quit", f"Quit {APP_NAME}", "#DC2626", self.quit_app)
+        tk.Label(
+            bottom,
+            text=f"v{APP_VERSION} · Zero cloud",
+            bg=SIDEBAR_BG,
+            fg=SUBTLE,
+            font=(self.ui_font, 8),
+            anchor="w",
+            padx=10,
+        ).pack(fill="x", pady=(6, 0))
+
+        # Main content area
+        self._content = tk.Frame(wrapper, bg=BG)
+        self._content.pack(side="left", fill="both", expand=True)
+
+        self._pages: dict[str, tk.Frame] = {
+            "home": tk.Frame(self._content, bg=BG),
+            "settings": tk.Frame(self._content, bg=BG),
+            "guide": tk.Frame(self._content, bg=BG),
+        }
+        self._build_home_page(self._pages["home"])
+        self._build_settings_page(self._pages["settings"])
+        self._build_guide_page(self._pages["guide"])
+
+    def _show_page(self, key: str) -> None:
+        self._current_page = key
+        for k, frame in self._pages.items():
+            frame.pack_forget()
+        self._pages[key].pack(fill="both", expand=True)
+
+        for k, (row, ic_lbl, txt_lbl, icon_kind) in self._nav_buttons.items():
+            active = k == key
+            bg = CARD if active else SIDEBAR_BG
+            fg = TEXT if active else MUTED
+            bd = BORDER if active else SIDEBAR_BG
+            row.configure(bg=bg, highlightthickness=1, highlightbackground=bd, highlightcolor=bd)
+            ic_lbl.configure(image=self._icon(icon_kind, MINT_DARK if active else MUTED, bg), bg=bg)
+            txt_lbl.configure(bg=bg, fg=fg, font=(self.ui_font, 10, "bold" if active else "normal"))
+
+        if key == "home":
+            self._render_history_list()
+            self._update_summary_card()
+
+    def _card(self, parent: tk.Widget, padx: int = 16, pady: int = 14, fill: str = "x", expand: bool = False, outer_pady=(0, 12)) -> tk.Frame:
+        outer = tk.Frame(parent, bg=CARD, highlightthickness=1, highlightbackground=BORDER, highlightcolor=BORDER)
+        outer.pack(fill=fill, expand=expand, pady=outer_pady)
+        inner = tk.Frame(outer, bg=CARD, padx=padx, pady=pady)
+        inner.pack(fill=fill, expand=expand)
+        return inner
+
+    def _keycap(self, parent: tk.Widget, text: str) -> tk.Label:
+        return tk.Label(
+            parent,
+            text=text,
+            bg=KEYCAP_BG,
+            fg=TEXT,
+            font=(self.ui_font, 8, "bold"),
+            padx=7,
+            pady=2,
+            highlightthickness=1,
+            highlightbackground=KEYCAP_BORDER,
+        )
+
+    # ---------------- Page 1: Home (Wispr-Flow-style Clean Feed) ----------------
+
+    def _build_home_page(self, parent: tk.Frame) -> None:
+        pad = tk.Frame(parent, bg=BG, padx=26, pady=22)
+        pad.pack(fill="both", expand=True)
+
+        # Header
+        hdr = tk.Frame(pad, bg=BG)
+        hdr.pack(fill="x", pady=(0, 14))
+        left_h = tk.Frame(hdr, bg=BG)
+        left_h.pack(side="left")
+        tk.Label(left_h, text=APP_NAME, bg=BG, fg=TEXT, font=(self.ui_font, 20, "bold")).pack(anchor="w")
+        tk.Label(left_h, text=APP_TAGLINE, bg=BG, fg=MUTED, font=(self.ui_font, 9)).pack(anchor="w")
+
+        right_h = tk.Frame(hdr, bg=BG)
+        right_h.pack(side="right", anchor="center")
+
+        self.status_pill = tk.Frame(right_h, bg=CARD, highlightthickness=1, highlightbackground=BORDER, padx=10, pady=5)
+        self.status_pill.pack(side="left", padx=(0, 10))
+        self.status_dot = tk.Canvas(self.status_pill, width=10, height=10, bg=CARD, highlightthickness=0)
+        self.status_dot.pack(side="left", padx=(0, 6))
+        self._main_dot = self.status_dot.create_oval(1, 1, 9, 9, fill=SLATE_DOT, outline="")
+        self.status_var = tk.StringVar(value="Standby · Low RAM")
+        tk.Label(self.status_pill, textvariable=self.status_var, bg=CARD, fg=MUTED, font=(self.ui_font, 8, "bold")).pack(side="left")
+
+        self.cancel_btn = tk.Button(
+            right_h,
+            text="Cancel",
+            command=self.cancel_recording,
+            bg=CARD,
+            fg=TEXT,
+            activebackground=KEYCAP_BG,
+            relief="flat",
+            font=(self.ui_font, 9),
+            padx=12,
+            pady=6,
+            cursor="hand2",
+            highlightthickness=1,
+            highlightbackground=BORDER_STRONG,
+        )
         self.record_btn = tk.Button(
-            btn_grp,
+            right_h,
             text="Start Long Session",
             command=self._on_main_record_btn,
-            bg=ACCENT,
-            fg="#11141A",
-            activebackground=ACCENT_HOVER,
-            activeforeground="#11141A",
-            font=(self.ui_font, 9, "bold"),
+            bg=TEXT,
+            fg="#FFFFFF",
+            activebackground="#27272A",
+            activeforeground="#FFFFFF",
             relief="flat",
-            padx=14,
-            pady=5,
+            font=(self.ui_font, 9, "bold"),
+            padx=15,
+            pady=7,
             cursor="hand2",
         )
         self.record_btn.pack(side="right")
 
-        self.main_meter = tk.Canvas(sc, height=6, bg=INPUT_BG, highlightthickness=0)
-        self.main_meter.pack(fill="x", pady=(8, 4))
-        self._main_bar = self.main_meter.create_rectangle(0, 0, 0, 6, fill=RED, outline="")
+        # Slim visual shortcut strip (plain words, no dropdowns)
+        self._shortcut_strip = self._card(pad, padx=14, pady=9, outer_pady=(0, 14))
+        self._render_shortcut_strip()
 
-        self.hint_var = tk.StringVar(value="")
-        tk.Label(
-            sc,
-            textvariable=self.hint_var,
-            bg=CARD,
+        # Subtle live meter bar (shows activity only when recording)
+        self.main_meter = tk.Canvas(pad, height=3, bg=BG, highlightthickness=0)
+        self.main_meter.pack(fill="x", pady=(0, 8))
+        self._main_bar = self.main_meter.create_rectangle(0, 0, 0, 3, fill=MINT, outline="")
+
+        # Two-column body: History feed (left) + Summary card (right)
+        body = tk.Frame(pad, bg=BG)
+        body.pack(fill="both", expand=True)
+
+        left_col = tk.Frame(body, bg=BG)
+        left_col.pack(side="left", fill="both", expand=True, padx=(0, 18))
+
+        # Feed header + search
+        fh = tk.Frame(left_col, bg=BG)
+        fh.pack(fill="x", pady=(0, 8))
+        tk.Label(fh, text="TODAY'S DICTATIONS", bg=BG, fg=MUTED, font=(self.ui_font, 8, "bold")).pack(side="left")
+        tk.Label(fh, text="  ·  RAM only", bg=BG, fg=SUBTLE, font=(self.ui_font, 8)).pack(side="left")
+
+        self.clear_hist_btn = tk.Button(
+            fh,
+            text="Clear",
+            command=self._clear_history,
+            bg=BG,
             fg=MUTED,
+            activebackground=KEYCAP_BG,
+            activeforeground=TEXT,
+            relief="flat",
             font=(self.ui_font, 8),
-        ).pack(anchor="w")
-
-        # Settings card
-        cfg_card = self._card(parent)
-        grid = tk.Frame(cfg_card, bg=CARD)
-        grid.pack(fill="x")
-        grid.columnconfigure(1, weight=3)
-        grid.columnconfigure(2, weight=2)
-
-        tk.Label(grid, text="Speech Engine", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).grid(
-            row=0, column=0, sticky="w", pady=3, padx=(0, 12)
+            padx=8,
+            pady=2,
+            cursor="hand2",
         )
-        self.engine_labels = {k: v["label"] for k, v in ENGINE_META.items()}
-        self._engine_by_label = {v: k for k, v in self.engine_labels.items()}
-        self.engine_var = tk.StringVar(value=self.engine_labels[self.cfg.engine])
-        eng_box = ttk.Combobox(
-            grid,
-            textvariable=self.engine_var,
-            values=list(self.engine_labels.values()),
-            state="readonly",
-            font=(self.ui_font, 9),
-        )
-        eng_box.grid(row=0, column=1, columnspan=2, sticky="ew", pady=3)
-        eng_box.bind("<<ComboboxSelected>>", self._on_engine_change)
+        self.clear_hist_btn.pack(side="right")
 
-        self.engine_detail_var = tk.StringVar(value=ENGINE_META[self.cfg.engine]["detail"])
-        tk.Label(
-            grid,
-            textvariable=self.engine_detail_var,
+        self.search_var = tk.StringVar()
+        self.search_var.trace_add("write", lambda *_: self._render_history_list())
+        search_box = tk.Frame(fh, bg=CARD, highlightthickness=1, highlightbackground=BORDER, padx=8, pady=2)
+        search_box.pack(side="right", padx=(0, 6))
+        tk.Entry(
+            search_box,
+            textvariable=self.search_var,
             bg=CARD,
-            fg=MUTED,
+            fg=TEXT,
+            insertbackground=TEXT,
+            relief="flat",
+            font=(self.gu_font, 8),
+            width=18,
+        ).pack()
+
+        # Scrollable dictation feed
+        feed_outer = tk.Frame(left_col, bg=CARD, highlightthickness=1, highlightbackground=BORDER)
+        feed_outer.pack(fill="both", expand=True)
+
+        self._hist_canvas = tk.Canvas(feed_outer, bg=CARD, highlightthickness=0, bd=0)
+        hist_sb = ttk.Scrollbar(feed_outer, orient="vertical", command=self._hist_canvas.yview)
+        self._hist_canvas.configure(yscrollcommand=hist_sb.set)
+        hist_sb.pack(side="right", fill="y")
+        self._hist_canvas.pack(side="left", fill="both", expand=True)
+
+        self._hist_inner = tk.Frame(self._hist_canvas, bg=CARD)
+        self._hist_win = self._hist_canvas.create_window((0, 0), window=self._hist_inner, anchor="nw")
+        self._hist_inner.bind("<Configure>", lambda _e: self._hist_canvas.configure(scrollregion=self._hist_canvas.bbox("all")))
+        self._hist_canvas.bind("<Configure>", self._on_hist_canvas_resize)
+        self._bind_mousewheel(self._hist_canvas)
+
+        # Right summary column
+        right_col = tk.Frame(body, bg=BG, width=212)
+        right_col.pack(side="right", fill="y")
+        right_col.pack_propagate(False)
+
+        stats = self._card(right_col, padx=16, pady=16, outer_pady=(22, 12))
+        self.words_val = tk.Label(stats, text="0", bg=CARD, fg=TEXT, font=(self.ui_font, 20, "bold"))
+        self.words_val.pack(anchor="w")
+        tk.Label(stats, text="words today", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).pack(anchor="w", pady=(0, 10))
+
+        self.dict_count_val = tk.Label(stats, text="0", bg=CARD, fg=TEXT, font=(self.ui_font, 16, "bold"))
+        self.dict_count_val.pack(anchor="w")
+        tk.Label(stats, text="dictations", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).pack(anchor="w")
+
+        tk.Frame(stats, bg=BORDER, height=1).pack(fill="x", pady=12)
+
+        tk.Label(stats, text="ENGINE", bg=CARD, fg=SUBTLE, font=(self.ui_font, 7, "bold")).pack(anchor="w")
+        self.sum_engine_lbl = tk.Label(stats, text="Shruti", bg=CARD, fg=TEXT, font=(self.ui_font, 9, "bold"), cursor="hand2")
+        self.sum_engine_lbl.pack(anchor="w", pady=(1, 8))
+        self.sum_engine_lbl.bind("<Button-1>", lambda _e: self._show_page("settings"))
+
+        tk.Label(stats, text="MIC IN USE", bg=CARD, fg=SUBTLE, font=(self.ui_font, 7, "bold")).pack(anchor="w")
+        self.sum_mic_lbl = tk.Label(stats, text="Auto-detect", bg=CARD, fg=TEXT, font=(self.ui_font, 8), wraplength=176, justify="left", anchor="w")
+        self.sum_mic_lbl.pack(anchor="w", pady=(1, 8))
+
+        tk.Label(stats, text="MEMORY", bg=CARD, fg=SUBTLE, font=(self.ui_font, 7, "bold")).pack(anchor="w")
+        self.sum_mem_lbl = tk.Label(stats, text="Low-RAM standby", bg=CARD, fg=MINT_DARK, font=(self.ui_font, 8, "bold"))
+        self.sum_mem_lbl.pack(anchor="w", pady=(1, 0))
+
+        # Quiet privacy note card
+        priv = tk.Frame(right_col, bg=MINT_SOFT, highlightthickness=1, highlightbackground="#A7F3D0", padx=14, pady=12)
+        priv.pack(fill="x")
+        tk.Label(priv, text="100% Local & Private", bg=MINT_SOFT, fg=MINT_DARK, font=(self.ui_font, 9, "bold")).pack(anchor="w")
+        tk.Label(
+            priv,
+            text="Voice & text never leave this PC. Zero cloud, zero tracking.",
+            bg=MINT_SOFT,
+            fg="#065F46",
             font=(self.ui_font, 8),
-            anchor="w",
+            wraplength=180,
             justify="left",
-            wraplength=560,
-        ).grid(row=1, column=1, columnspan=2, sticky="w", pady=(0, 5))
+        ).pack(anchor="w", pady=(3, 0))
 
-        tk.Label(grid, text="Shortcut", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).grid(
-            row=2, column=0, sticky="w", pady=3, padx=(0, 12)
-        )
+    def _render_shortcut_strip(self) -> None:
+        for w in self._shortcut_strip.winfo_children():
+            w.destroy()
+        row = tk.Frame(self._shortcut_strip, bg=CARD)
+        row.pack(fill="x")
+
+        if self.cfg.hotkey == "lctrl+lshift":
+            tk.Label(row, text="Hold", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).pack(side="left")
+            self._keycap(row, "L-Ctrl").pack(side="left", padx=(6, 3))
+            tk.Label(row, text="+", bg=CARD, fg=SUBTLE, font=(self.ui_font, 9)).pack(side="left")
+            self._keycap(row, "L-Shift").pack(side="left", padx=(3, 6))
+            tk.Label(row, text="Short dictation", bg=CARD, fg=TEXT, font=(self.ui_font, 9)).pack(side="left")
+
+            tk.Label(row, text="   ·   ", bg=CARD, fg=BORDER_STRONG, font=(self.ui_font, 9)).pack(side="left")
+            self._keycap(row, "2× tap").pack(side="left", padx=(0, 6))
+            tk.Label(row, text="Long session", bg=CARD, fg=TEXT, font=(self.ui_font, 9)).pack(side="left")
+        else:
+            hk = HOTKEY_SHORT.get(self.cfg.hotkey, self.cfg.hotkey)
+            tk.Label(row, text="Hold", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).pack(side="left")
+            self._keycap(row, hk).pack(side="left", padx=(6, 6))
+            tk.Label(row, text="to speak (click mic pill for Long session)", bg=CARD, fg=TEXT, font=(self.ui_font, 9)).pack(side="left")
+
+        tk.Label(row, text="   ·   ", bg=CARD, fg=BORDER_STRONG, font=(self.ui_font, 9)).pack(side="left")
+        self._keycap(row, "Esc").pack(side="left", padx=(0, 6))
+        tk.Label(row, text="Cancel", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).pack(side="left")
+
+    def _on_hist_canvas_resize(self, event: tk.Event) -> None:
+        self._hist_canvas.itemconfigure(self._hist_win, width=event.width)
+        wrap = max(200, event.width - 170)
+        for child in self._hist_inner.winfo_children():
+            for sub in child.winfo_children():
+                if getattr(sub, "_is_hist_text", False):
+                    sub.configure(wraplength=wrap)
+
+    def _bind_mousewheel(self, canvas: tk.Canvas) -> None:
+        def _on_wheel(event: tk.Event) -> None:
+            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+        def _enter(_e: tk.Event) -> None:
+            canvas.bind_all("<MouseWheel>", _on_wheel)
+
+        def _leave(_e: tk.Event) -> None:
+            canvas.unbind_all("<MouseWheel>")
+
+        canvas.bind("<Enter>", _enter)
+        canvas.bind("<Leave>", _leave)
+
+    def _render_history_list(self) -> None:
+        for w in self._hist_inner.winfo_children():
+            w.destroy()
+
+        if not self.cfg.keep_session_history:
+            box = tk.Frame(self._hist_inner, bg=CARD, padx=24, pady=40)
+            box.pack(fill="both", expand=True)
+            tk.Label(box, text="Session history is turned off", bg=CARD, fg=TEXT, font=(self.ui_font, 11, "bold")).pack()
+            tk.Label(
+                box,
+                text="Turn on 'Session history (RAM only)' in Settings to see today's dictations here.",
+                bg=CARD,
+                fg=MUTED,
+                font=(self.ui_font, 9),
+                wraplength=320,
+            ).pack(pady=(4, 12))
+            tk.Button(
+                box,
+                text="Open Settings",
+                command=lambda: self._show_page("settings"),
+                bg=KEYCAP_BG,
+                fg=TEXT,
+                relief="flat",
+                font=(self.ui_font, 9, "bold"),
+                padx=14,
+                pady=6,
+                cursor="hand2",
+            ).pack()
+            return
+
+        query = self.search_var.get().strip().lower()
+        rows = [item for item in reversed(self._history) if not query or query in item[2].lower()]
+
+        if not rows:
+            box = tk.Frame(self._hist_inner, bg=CARD, padx=24, pady=48)
+            box.pack(fill="both", expand=True)
+            msg = "No matching dictations." if query else "Nothing dictated yet today."
+            sub = "Try a different word." if query else "Click in Microsoft Word and hold Left Ctrl + Left Shift to start speaking!"
+            tk.Label(box, text=msg, bg=CARD, fg=TEXT, font=(self.ui_font, 11, "bold")).pack()
+            tk.Label(box, text=sub, bg=CARD, fg=MUTED, font=(self.ui_font, 9), wraplength=340).pack(pady=(4, 0))
+            return
+
+        cw = max(360, self._hist_canvas.winfo_width() or 460)
+        wrap = max(190, cw - 170)
+
+        for idx, (ts, _eng, text) in enumerate(rows):
+            row = tk.Frame(self._hist_inner, bg=CARD, padx=14, pady=12)
+            row.pack(fill="x")
+
+            tk.Label(row, text=ts, bg=CARD, fg=SUBTLE, font=(self.ui_font, 8), width=8, anchor="nw").pack(side="left", anchor="n", padx=(0, 8), pady=(2, 0))
+
+            tl = tk.Label(row, text=text, bg=CARD, fg=TEXT, font=(self.gu_font, 10), justify="left", anchor="nw", wraplength=wrap)
+            tl._is_hist_text = True  # type: ignore[attr-defined]
+            tl.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+            acts = tk.Frame(row, bg=CARD)
+            acts.pack(side="right", anchor="n")
+
+            copy_btn = tk.Label(acts, image=self._icon("copy", MUTED, CARD), bg=CARD, cursor="hand2", padx=4, pady=2)
+            copy_btn.pack(side="left", padx=(0, 4))
+            copy_btn.bind("<Button-1>", lambda _e, t=text: self._copy_text_feedback(t))
+
+            paste_btn = tk.Label(acts, image=self._icon("paste", MINT_DARK, CARD), bg=CARD, cursor="hand2", padx=4, pady=2)
+            paste_btn.pack(side="left")
+            paste_btn.bind("<Button-1>", lambda _e, t=text: self._paste_specific_text(t))
+
+            if idx < len(rows) - 1:
+                tk.Frame(self._hist_inner, bg=BORDER, height=1).pack(fill="x", padx=14)
+
+    def _update_summary_card(self) -> None:
+        self.words_val.configure(text=f"{self._words_today:,}")
+        self.dict_count_val.configure(text=str(len(self._history)))
+        self.sum_engine_lbl.configure(text=ENGINE_META[self.cfg.engine]["short"])
+        self.sum_mic_lbl.configure(text=self._active_mic_label)
+        if self._engine is not None:
+            self.sum_mem_lbl.configure(text="Warm & ready", fg=MINT_DARK)
+        else:
+            self.sum_mem_lbl.configure(text="Low-RAM standby", fg=MUTED)
+
+    # ---------------- Page 2: Settings (Simple, Zero Jargon) ----------------
+
+    def _build_settings_page(self, parent: tk.Frame) -> None:
+        outer = tk.Frame(parent, bg=BG)
+        outer.pack(fill="both", expand=True)
+
+        canvas = tk.Canvas(outer, bg=BG, highlightthickness=0, bd=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+
+        inner = tk.Frame(canvas, bg=BG, padx=26, pady=22)
+        win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
+        self._bind_mousewheel(canvas)
+
+        tk.Label(inner, text="Settings", bg=BG, fg=TEXT, font=(self.ui_font, 18, "bold")).pack(anchor="w")
+        tk.Label(inner, text="Everything runs locally on your PC — change options anytime.", bg=BG, fg=MUTED, font=(self.ui_font, 9)).pack(anchor="w", pady=(2, 16))
+
+        # 1. Speech Engine (2 clean cards)
+        eng_card = self._card(inner, padx=18, pady=16)
+        tk.Label(eng_card, text="Speech Engine", bg=CARD, fg=TEXT, font=(self.ui_font, 11, "bold")).pack(anchor="w", pady=(0, 8))
+        cards_row = tk.Frame(eng_card, bg=CARD)
+        cards_row.pack(fill="x")
+        cards_row.columnconfigure(0, weight=1, uniform="eng")
+        cards_row.columnconfigure(1, weight=1, uniform="eng")
+
+        self._eng_cards: dict[str, tuple[tk.Frame, list[tk.Widget], tk.Label]] = {}
+        for col_idx, key in enumerate(("shruti", "sravaani")):
+            meta = ENGINE_META[key]
+            box = tk.Frame(cards_row, bg=CARD_ALT, padx=14, pady=12, cursor="hand2", highlightthickness=2, highlightbackground=BORDER)
+            box.grid(row=0, column=col_idx, sticky="nsew", padx=(0, 8) if col_idx == 0 else (8, 0))
+            top = tk.Frame(box, bg=CARD_ALT)
+            top.pack(fill="x")
+            t_lbl = tk.Label(top, text=meta["label"], bg=CARD_ALT, fg=TEXT, font=(self.ui_font, 10, "bold"))
+            t_lbl.pack(side="left")
+            ck_lbl = tk.Label(top, text="✓ Active", bg=CARD_ALT, fg=MINT_DARK, font=(self.ui_font, 8, "bold"))
+            ck_lbl.pack(side="right")
+            b_lbl = tk.Label(box, text=meta["badge"], bg=CARD_ALT, fg=MINT_DARK, font=(self.ui_font, 8, "bold"))
+            b_lbl.pack(anchor="w", pady=(3, 2))
+            d_lbl = tk.Label(box, text=meta["detail"], bg=CARD_ALT, fg=MUTED, font=(self.ui_font, 8), wraplength=240, justify="left")
+            d_lbl.pack(anchor="w")
+
+            ws = [box, top, t_lbl, ck_lbl, b_lbl, d_lbl]
+            for w in ws:
+                w.bind("<Button-1>", lambda _e, k=key: self._select_engine_by_key(k))
+            self._eng_cards[key] = (box, ws, ck_lbl)
+        self._refresh_engine_cards()
+
+        # 2. Microphone (Auto-detect default!)
+        mic_card = self._card(inner, padx=18, pady=16)
+        tk.Label(mic_card, text="Microphone", bg=CARD, fg=TEXT, font=(self.ui_font, 11, "bold")).pack(anchor="w")
+        tk.Label(
+            mic_card,
+            text="Auto-detect chooses a connected Bluetooth, USB, or wired headset automatically.",
+            bg=CARD,
+            fg=MUTED,
+            font=(self.ui_font, 8),
+        ).pack(anchor="w", pady=(2, 10))
+        mic_row = tk.Frame(mic_card, bg=CARD)
+        mic_row.pack(fill="x")
+        self.mic_var = tk.StringVar(value="Auto-detect")
+        self.mic_box = ttk.Combobox(mic_row, textvariable=self.mic_var, state="readonly", style="DFlow.TCombobox", font=(self.ui_font, 9))
+        self.mic_box.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.mic_box.bind("<<ComboboxSelected>>", self._on_mic_change)
+        tk.Button(
+            mic_row,
+            text="Refresh",
+            command=self._refresh_mics,
+            bg=KEYCAP_BG,
+            fg=TEXT,
+            activebackground=BORDER,
+            relief="flat",
+            font=(self.ui_font, 9),
+            padx=14,
+            pady=6,
+            cursor="hand2",
+        ).pack(side="right")
+        self.mic_in_use_var = tk.StringVar(value="Mic in use: Auto-detect")
+        tk.Label(mic_card, textvariable=self.mic_in_use_var, bg=CARD, fg=MINT_DARK, font=(self.ui_font, 8, "bold")).pack(anchor="w", pady=(8, 0))
+
+        # 3. Shortcut (simple, NO + X)
+        sc_card = self._card(inner, padx=18, pady=16)
+        tk.Label(sc_card, text="Shortcut", bg=CARD, fg=TEXT, font=(self.ui_font, 11, "bold")).pack(anchor="w", pady=(0, 6))
         self._hk_by_label = {v: k for k, v in HOTKEY_PRESETS.items()}
         self.hotkey_var = tk.StringVar(value=HOTKEY_PRESETS[self.cfg.hotkey])
         hk_box = ttk.Combobox(
-            grid,
+            sc_card,
             textvariable=self.hotkey_var,
             values=list(HOTKEY_PRESETS.values()),
             state="readonly",
+            style="DFlow.TCombobox",
             font=(self.ui_font, 9),
         )
-        hk_box.grid(row=2, column=1, sticky="ew", pady=3, padx=(0, 8))
+        hk_box.pack(fill="x")
         hk_box.bind("<<ComboboxSelected>>", self._on_hotkey_setting_change)
+        self.hk_explain_var = tk.StringVar()
+        tk.Label(sc_card, textvariable=self.hk_explain_var, bg=CARD, fg=MUTED, font=(self.ui_font, 8)).pack(anchor="w", pady=(6, 0))
+        self._update_hotkey_explain()
 
-        self._mode_labels = {
-            "hybrid": "Hybrid (Hold = short, +X / 2× = long)",
-            "push_to_talk": "Push-to-Talk (hold to speak)",
-            "toggle": "Toggle (press start / stop)",
-        }
-        self._mode_by_label = {v: k for k, v in self._mode_labels.items()}
-        self.mode_var = tk.StringVar(value=self._mode_labels[self.cfg.mode])
-        mode_box = ttk.Combobox(
-            grid,
-            textvariable=self.mode_var,
-            values=list(self._mode_labels.values()),
-            state="readonly",
-            font=(self.ui_font, 9),
-        )
-        mode_box.grid(row=2, column=2, sticky="ew", pady=3)
-        mode_box.bind("<<ComboboxSelected>>", self._on_hotkey_setting_change)
+        # 4. Preferences — EXACTLY 5 clean ON/OFF switches with '?' English+Gujarati popups
+        pref_card = self._card(inner, padx=18, pady=16)
+        tk.Label(pref_card, text="Preferences", bg=CARD, fg=TEXT, font=(self.ui_font, 11, "bold")).pack(anchor="w")
+        tk.Label(pref_card, text="Click  ?  beside any option for a quick explanation in English & ગુજરાતી.", bg=CARD, fg=MUTED, font=(self.ui_font, 8)).pack(anchor="w", pady=(2, 8))
 
-        tk.Label(grid, text="Microphone", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).grid(
-            row=3, column=0, sticky="w", pady=3, padx=(0, 12)
-        )
-        self.mic_var = tk.StringVar(value="System Default")
-        self.mic_box = ttk.Combobox(
-            grid,
-            textvariable=self.mic_var,
-            state="readonly",
-            font=(self.ui_font, 9),
-        )
-        self.mic_box.grid(row=3, column=1, sticky="ew", pady=3, padx=(0, 8))
-        self.mic_box.bind("<<ComboboxSelected>>", self._on_mic_change)
+        self._switch_labels: dict[str, tk.Label] = {}
+        for idx, info in enumerate(PREFERENCE_INFO):
+            key = info["key"]
+            row = tk.Frame(pref_card, bg=CARD, pady=9)
+            row.pack(fill="x")
 
-        tk.Button(
-            grid,
-            text="Refresh Mics",
-            command=self._refresh_mics,
-            bg=CARD_BORDER,
-            fg=TEXT,
-            activebackground="#3A4354",
-            activeforeground=TEXT,
-            relief="flat",
-            font=(self.ui_font, 8),
-            padx=10,
-            pady=4,
-            cursor="hand2",
-        ).grid(row=3, column=2, sticky="ew", pady=3)
+            tcol = tk.Frame(row, bg=CARD)
+            tcol.pack(side="left", fill="x", expand=True, padx=(0, 12))
+            tk.Label(tcol, text=info["title"], bg=CARD, fg=TEXT, font=(self.ui_font, 9, "bold")).pack(anchor="w")
+            tk.Label(tcol, text=info["short"], bg=CARD, fg=MUTED, font=(self.ui_font, 8)).pack(anchor="w")
 
-        tk.Label(grid, text="Custom Words", bg=CARD, fg=MUTED, font=(self.ui_font, 9)).grid(
-            row=4, column=0, sticky="w", pady=3, padx=(0, 12)
-        )
-        self.hotwords_var = tk.StringVar(value=", ".join(self.cfg.hotwords))
-        hw_entry = tk.Entry(
-            grid,
-            textvariable=self.hotwords_var,
-            bg=INPUT_BG,
-            fg=TEXT,
-            insertbackground=TEXT,
-            relief="flat",
-            font=(self.gu_font, 9),
-            highlightthickness=1,
-            highlightbackground=CARD_BORDER,
-            highlightcolor=ACCENT,
-        )
-        hw_entry.grid(row=4, column=1, sticky="ew", pady=3, padx=(0, 8), ipady=3)
+            # Circled '?' info button
+            q_lbl = tk.Label(row, text="?", image=self._help_img(False), compound="center", bg=CARD, fg=MUTED, font=(self.ui_font, 9, "bold"), cursor="hand2")
+            q_lbl.pack(side="left", padx=(0, 12))
+            q_lbl.bind("<Enter>", lambda _e, ql=q_lbl: ql.configure(image=self._help_img(True), fg=TEXT))
+            q_lbl.bind("<Leave>", lambda _e, ql=q_lbl: ql.configure(image=self._help_img(False), fg=MUTED))
+            q_lbl.bind("<Button-1>", lambda _e, inf=info: self._show_info_popup(inf))
 
-        tk.Button(
-            grid,
-            text="Apply Words",
-            command=self._on_apply_hotwords,
-            bg=CARD_BORDER,
-            fg=TEXT,
-            activebackground="#3A4354",
-            activeforeground=TEXT,
-            relief="flat",
-            font=(self.ui_font, 8),
-            padx=10,
-            pady=4,
-            cursor="hand2",
-        ).grid(row=4, column=2, sticky="ew", pady=3)
+            sw = tk.Label(row, image=self._toggle_img(bool(getattr(self.cfg, key))), bg=CARD, cursor="hand2")
+            sw.pack(side="right")
+            sw.bind("<Button-1>", lambda _e, k=key: self._toggle_preference(k))
+            self._switch_labels[key] = sw
 
-        tk.Label(
-            grid,
-            text="Optional comma-separated character names / places (boosts SraVaani 1.5 accuracy)",
-            bg=CARD,
-            fg=MUTED,
-            font=(self.ui_font, 8),
-        ).grid(row=5, column=1, columnspan=2, sticky="w", pady=(0, 3))
+            if idx < len(PREFERENCE_INFO) - 1:
+                tk.Frame(pref_card, bg=BORDER, height=1).pack(fill="x")
 
-        opts = tk.Frame(cfg_card, bg=CARD)
-        opts.pack(fill="x", pady=(4, 0))
+    def _refresh_engine_cards(self) -> None:
+        for key, (box, ws, ck_lbl) in self._eng_cards.items():
+            active = key == self.cfg.engine
+            bg = MINT_SOFT if active else CARD_ALT
+            bd = MINT if active else BORDER
+            box.configure(highlightbackground=bd, highlightcolor=bd, bg=bg)
+            for w in ws:
+                w.configure(bg=bg)
+            if active:
+                ck_lbl.configure(text="✓ Active", fg=MINT_DARK)
+            else:
+                ck_lbl.configure(text="Select", fg=SUBTLE)
 
-        self.auto_paste_var = tk.BooleanVar(value=self.cfg.auto_paste)
-        self.append_space_var = tk.BooleanVar(value=self.cfg.append_space)
-        self.restore_clip_var = tk.BooleanVar(value=self.cfg.restore_clipboard)
-        self.auto_punct_var = tk.BooleanVar(value=self.cfg.auto_punctuate)
-        self.live_paste_var = tk.BooleanVar(value=self.cfg.live_paste_long_session)
-        self.low_ram_var = tk.BooleanVar(value=self.cfg.low_ram_standby)
-        self.show_pill_var = tk.BooleanVar(value=self.cfg.show_pill)
-        self.history_var = tk.BooleanVar(value=self.cfg.keep_session_history)
+    def _update_hotkey_explain(self) -> None:
+        if self.cfg.hotkey == "lctrl+lshift":
+            self.hk_explain_var.set("Hold to speak (release to paste) · Double-tap for Long Session · Esc to cancel. Safe in Notepad & Word!")
+        else:
+            hk = HOTKEY_SHORT.get(self.cfg.hotkey, self.cfg.hotkey)
+            self.hk_explain_var.set(f"Hold {hk} to speak (release to paste) · Click the floating mic pill for Long Session · Esc to cancel.")
 
-        def _chk(parent_w: tk.Widget, text: str, var: tk.BooleanVar, cmd) -> tk.Checkbutton:
-            return tk.Checkbutton(
-                parent_w,
-                text=text,
-                variable=var,
-                command=cmd,
-                bg=CARD,
-                fg=TEXT,
-                selectcolor=INPUT_BG,
-                activebackground=CARD,
-                activeforeground=TEXT,
-                font=(self.ui_font, 8),
-                highlightthickness=0,
-            )
+    def _show_info_popup(self, info: dict[str, str]) -> None:
+        """Crisp white modal popup explaining a toggle in both English and Gujarati."""
+        win = tk.Toplevel(self.root)
+        win.title(info["title"])
+        win.configure(bg=CARD)
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.grab_set()
+        if APP_ICON_PATH is not None:
+            try:
+                win.iconbitmap(str(APP_ICON_PATH))
+            except Exception:
+                pass
 
-        row1 = tk.Frame(opts, bg=CARD)
-        row1.pack(fill="x")
-        _chk(row1, "Paste at cursor (Word / apps)", self.auto_paste_var, self._save_toggles).pack(side="left", padx=(0, 14))
-        _chk(row1, "Add trailing space", self.append_space_var, self._save_toggles).pack(side="left", padx=(0, 14))
-        _chk(row1, "Restore clipboard", self.restore_clip_var, self._save_toggles).pack(side="left")
+        wrap = tk.Frame(win, bg=CARD, padx=24, pady=20)
+        wrap.pack(fill="both", expand=True)
 
-        row2 = tk.Frame(opts, bg=CARD)
-        row2.pack(fill="x", pady=(2, 0))
-        _chk(row2, "Auto punctuation (. , ? : -) & English casing", self.auto_punct_var, self._on_punct_toggle).pack(side="left", padx=(0, 14))
-        _chk(row2, "Show floating pill", self.show_pill_var, self._on_toggle_pill).pack(side="left")
+        tk.Label(wrap, text=info["title"], bg=CARD, fg=TEXT, font=(self.ui_font, 12, "bold")).pack(anchor="w")
 
-        row3 = tk.Frame(opts, bg=CARD)
-        row3.pack(fill="x", pady=(2, 0))
-        _chk(row3, "Low-RAM standby (unload after 2m idle)", self.low_ram_var, self._on_low_ram_toggle).pack(side="left", padx=(0, 14))
-        _chk(row3, "Live paste on pause", self.live_paste_var, self._save_toggles).pack(side="left", padx=(0, 14))
-        _chk(row3, "History (RAM only)", self.history_var, self._save_toggles).pack(side="left")
+        tk.Label(wrap, text="ENGLISH", bg=CARD, fg=MINT_DARK, font=(self.ui_font, 7, "bold")).pack(anchor="w", pady=(12, 3))
+        tk.Label(wrap, text=info["en"], bg=CARD, fg=TEXT, font=(self.ui_font, 9), justify="left", wraplength=400).pack(anchor="w")
 
-        out_outer = tk.Frame(parent, bg=CARD_BORDER)
-        out_outer.pack(fill="both", expand=True)
-        out_card = tk.Frame(out_outer, bg=CARD, padx=14, pady=10)
-        out_card.pack(fill="both", expand=True, padx=1, pady=1)
+        tk.Frame(wrap, bg=BORDER, height=1).pack(fill="x", pady=12)
 
-        out_hdr = tk.Frame(out_card, bg=CARD)
-        out_hdr.pack(fill="x", pady=(0, 6))
-        tk.Label(
-            out_hdr,
-            text=f"Test Scratchpad / Last Output  (Font: {self.gu_font})",
-            bg=CARD,
-            fg=MUTED,
-            font=(self.ui_font, 9, "bold"),
-        ).pack(side="left")
+        tk.Label(wrap, text="ગુજરાતી", bg=CARD, fg=MINT_DARK, font=(self.gu_font, 8, "bold")).pack(anchor="w", pady=(0, 3))
+        tk.Label(wrap, text=info["gu"], bg=CARD, fg=TEXT, font=(self.gu_font, 10), justify="left", wraplength=400).pack(anchor="w")
 
         tk.Button(
-            out_hdr,
-            text="Clear",
-            command=lambda: self.preview_box.delete("1.0", "end"),
-            bg=CARD_BORDER,
-            fg=TEXT,
+            wrap,
+            text="Got it  ·  સમજાયું",
+            command=win.destroy,
+            bg=TEXT,
+            fg="#FFFFFF",
+            activebackground="#27272A",
+            activeforeground="#FFFFFF",
             relief="flat",
-            font=(self.ui_font, 8),
-            padx=10,
-            pady=3,
+            font=(self.gu_font, 9, "bold"),
+            padx=18,
+            pady=7,
             cursor="hand2",
-        ).pack(side="right", padx=(6, 0))
-        tk.Button(
-            out_hdr,
-            text="Copy Text",
-            command=self._copy_preview,
-            bg=CARD_BORDER,
-            fg=TEXT,
-            relief="flat",
-            font=(self.ui_font, 8),
-            padx=10,
-            pady=3,
-            cursor="hand2",
-        ).pack(side="right", padx=(6, 0))
-        tk.Button(
-            out_hdr,
-            text="Paste Last at Cursor",
-            command=self.paste_last_transcript,
-            bg=CARD_BORDER,
-            fg=MINT,
-            relief="flat",
-            font=(self.ui_font, 8, "bold"),
-            padx=10,
-            pady=3,
-            cursor="hand2",
-        ).pack(side="right")
+        ).pack(anchor="e", pady=(16, 0))
 
-        self.preview_box = tk.Text(
-            out_card,
-            bg=INPUT_BG,
-            fg=TEXT,
-            insertbackground=TEXT,
-            relief="flat",
-            wrap="word",
-            font=(self.gu_font, 12),
-            height=9,
-            padx=10,
-            pady=8,
-            highlightthickness=1,
-            highlightbackground=CARD_BORDER,
-            highlightcolor=ACCENT,
-        )
-        self.preview_box.pack(fill="both", expand=True)
-        self.preview_box.insert(
-            "1.0",
-            "Hold Left Ctrl + Left Shift = short dictation  |  Left Ctrl + Left Shift + X (or 2× tap) = long session\n",
+        win.update_idletasks()
+        pw, ph = win.winfo_reqwidth(), win.winfo_reqheight()
+        rx = self.root.winfo_rootx() + (self.root.winfo_width() - pw) // 2
+        ry = self.root.winfo_rooty() + (self.root.winfo_height() - ph) // 2
+        win.geometry(f"+{max(20, rx)}+{max(20, ry)}")
+
+    def _toggle_preference(self, key: str) -> None:
+        new_val = not bool(getattr(self.cfg, key))
+        setattr(self.cfg, key, new_val)
+        save_config(self.cfg)
+        sw = self._switch_labels.get(key)
+        if sw is not None:
+            sw.configure(image=self._toggle_img(new_val))
+
+        if key == "auto_punctuate" and not new_val:
+            self._unload_punctuator()
+        elif key == "show_pill":
+            if new_val:
+                self._snoozed_until = 0.0
+                self.pill.show()
+            else:
+                self.pill.hide()
+        elif key == "low_ram_standby" and not new_val and self._engine is None:
+            self._ensure_engine_loading_async()
+            self._ensure_punct_loading_async()
+        elif key == "keep_session_history":
+            self._render_history_list()
+
+    # ---------------- Page 3: Guide & Privacy (English + Gujarati) ----------------
+
+    def _build_guide_page(self, parent: tk.Frame) -> None:
+        outer = tk.Frame(parent, bg=BG)
+        outer.pack(fill="both", expand=True)
+
+        canvas = tk.Canvas(outer, bg=BG, highlightthickness=0, bd=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+
+        inner = tk.Frame(canvas, bg=BG, padx=26, pady=22)
+        win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
+        self._bind_mousewheel(canvas)
+
+        tk.Label(inner, text="Guide & Privacy  ·  મદદ અને પ્રાઇવસી", bg=BG, fg=TEXT, font=(self.gu_font, 16, "bold")).pack(anchor="w")
+        tk.Label(inner, text="Simple everyday guide in English & ગુજરાતી", bg=BG, fg=MUTED, font=(self.ui_font, 9)).pack(anchor="w", pady=(2, 14))
+
+        def _bilingual_card(title: str, en_text: str, gu_text: str) -> None:
+            c = self._card(inner, padx=18, pady=14)
+            tk.Label(c, text=title, bg=CARD, fg=TEXT, font=(self.gu_font, 11, "bold")).pack(anchor="w", pady=(0, 8))
+            tk.Label(c, text="ENGLISH", bg=CARD, fg=MINT_DARK, font=(self.ui_font, 7, "bold")).pack(anchor="w")
+            tk.Label(c, text=en_text, bg=CARD, fg=TEXT, font=(self.ui_font, 9), justify="left", wraplength=580).pack(anchor="w", pady=(2, 10))
+            tk.Frame(c, bg=BORDER, height=1).pack(fill="x", pady=(0, 8))
+            tk.Label(c, text="ગુજરાતી", bg=CARD, fg=MINT_DARK, font=(self.gu_font, 8, "bold")).pack(anchor="w")
+            tk.Label(c, text=gu_text, bg=CARD, fg=TEXT, font=(self.gu_font, 10), justify="left", wraplength=580).pack(anchor="w", pady=(2, 0))
+
+        _bilingual_card(
+            "1. How to Dictate  ·  કેવી રીતે બોલીને લખવું",
+            "• Click inside Microsoft Word (or any app) where you want text.\n"
+            "• Hold Left Ctrl + Left Shift → speak → release. Text appears right at your cursor.\n"
+            "• Double-tap Left Ctrl + Left Shift (or click the floating mic pill) for a Long Session "
+            "up to 60 minutes. Click Done (or tap the keys again) when finished.\n"
+            "• Press Esc (or click ✕ on the pill) to cancel without pasting.\n"
+            "• Drag the floating mic pill to snap it to the Left edge, Right edge, or Bottom center.",
+            "• Microsoft Word (અથવા કોઈપણ app) માં જ્યાં લખવું હોય ત્યાં click કરો.\n"
+            "• Left Ctrl + Left Shift દબાવી રાખો → બોલો → છોડી દો. લખાણ તરત cursor પર આવી જશે.\n"
+            "• લાંબા paragraph માટે Left Ctrl + Left Shift બે વાર ઝડપથી દબાવો (અથવા floating mic pill પર "
+            "click કરો). પૂરું થાય એટલે Done click કરો.\n"
+            "• રદ કરવા માટે Esc દબાવો (અથવા pill પર ✕ click કરો).\n"
+            "• Mic pill ને drag કરીને screen ની Left, Right અથવા Bottom બાજુએ set કરી શકો છો.",
         )
 
-    def _build_guide_tab(self, parent: tk.Frame) -> None:
-        guide = (
-            "Your Menu-Bar-Safe Shortcuts (no Alt key — safe in Notepad, Word & Claude!):\n"
-            "  • Hold Left Ctrl + Left Shift → Short dictation (release to transcribe & paste at your cursor).\n"
-            "  • Left Ctrl + Left Shift + X (or double-tap Left Ctrl + Left Shift) → Long Session\n"
-            "    (hands-free lock; keeps listening until you tap Left Ctrl + Left Shift or click Done).\n"
-            "  • Esc (or ✕ on the pill) → Cancel without pasting.\n"
-            "  • Ctrl+Shift+V / T / N / S / Z / Space / Arrows all work normally (140ms hold debounce\n"
-            "    keeps normal shortcuts from flashing the pill or starting the mic!).\n\n"
-            "Low-RAM Standby (just like Wispr Flow):\n"
-            "  • Closing X hides this window to the tiny floating pill + system tray (0% CPU, mic closed).\n"
-            "  • After 2 minutes idle, the speech model automatically unloads from RAM.\n"
-            "  • The instant you press the hotkey or click the pill, the mic opens immediately while the\n"
-            "    model wakes in the background (Shruti wakes in ~0.3s; SraVaani 1.5 in ~2s).\n"
-            "  • To exit completely, click the circle button under the mic pill → Quit (or red 'Quit App' button).\n\n"
-            "Microsoft Word Privacy Checklist:\n"
-            "  1. Choose a Unicode Gujarati font in Word: Nirmala UI, Shruti, or Noto Sans Gujarati.\n"
-            "  2. Do NOT use Word's built-in Dictate button (sends audio to Microsoft's cloud).\n"
-            "  3. Turn OFF Word AutoSave / OneDrive and save .docx files to a local non-synced folder.\n"
-            "  4. In Word → File → Options → Trust Center → Privacy Options, turn off Connected experiences.\n"
-            "  5. In Windows Settings → System → Clipboard, turn OFF 'Sync across devices'.\n"
-            "  6. Optional extra lock: block .venv\\Scripts\\pythonw.exe in Windows Firewall (Outbound Rules).\n"
+        _bilingual_card(
+            "2. 100% Offline Privacy  ·  તમારો ડેટા સુરક્ષિત છે",
+            "• Everything runs strictly on your own PC — zero cloud APIs, zero accounts, zero internet needed.\n"
+            "• Your voice audio lives only in RAM while speaking and is never saved to disk.\n"
+            "• Today's Dictations history lives only in RAM and is wiped automatically when you quit DFlow.\n"
+            "• Closing the X button keeps the floating mic pill ready. Use 'Quit DFlow' in the pill menu or sidebar to fully exit.",
+            "• બધું કામ ફક્ત તમારા પોતાના PC પર જ ચાલે છે — કોઈ internet, account કે cloud server નથી.\n"
+            "• તમારો અવાજ ક્યારેય hard disk પર save થતો નથી.\n"
+            "• Home પર દેખાતી history ફક્ત RAM માં જ રહે છે અને DFlow Quit કરતા જ ભૂંસાઈ જાય છે.\n"
+            "• X button દબાવવાથી app background માં pill તરીકે ચાલુ રહે છે. સંપૂર્ણ બંધ કરવા pill menu કે sidebar માંથી Quit DFlow કરો.",
         )
-        box = tk.Text(
-            parent,
-            bg=CARD,
-            fg=TEXT,
-            relief="flat",
-            wrap="word",
-            font=(self.ui_font, 9),
-            padx=14,
-            pady=12,
-            height=22,
-            highlightthickness=1,
-            highlightbackground=CARD_BORDER,
-        )
-        box.pack(fill="both", expand=True)
-        box.insert("1.0", guide)
-        box.configure(state="disabled")
 
-        btn_row = tk.Frame(parent, bg=BG, pady=10)
+        _bilingual_card(
+            "3. Microsoft Word Setup  ·  Microsoft Word માટે જરૂરી સેટિંગ",
+            "• Use a Unicode Gujarati font: Nirmala UI, Shruti, or Noto Sans Gujarati (old non-Unicode fonts show garbled letters).\n"
+            "• Do NOT use Word's built-in Dictate button — that sends audio to Microsoft's servers.\n"
+            "• Turn OFF Word AutoSave / OneDrive and save .docx files in a local folder.\n"
+            "• In Word → File → Options → Trust Center → Privacy Options, turn off Connected experiences.\n"
+            "• In Windows Settings → System → Clipboard, turn OFF Sync across devices.",
+            "• Word માં હંમેશા Unicode ગુજરાતી font વાપરો: Nirmala UI, Shruti, અથવા Noto Sans Gujarati.\n"
+            "• Word નું પોતાનું Dictate button ન વાપરો — તે તમારો અવાજ Microsoft ના server પર મોકલે છે.\n"
+            "• Word માં AutoSave / OneDrive OFF રાખો અને file તમારા PC ના local folder માં save કરો.\n"
+            "• Word → File → Options → Trust Center → Privacy Options માં જઈને Connected experiences OFF કરો.\n"
+            "• Windows Settings → System → Clipboard માં Sync across devices OFF કરો.",
+        )
+
+        btn_row = tk.Frame(inner, bg=BG, pady=4)
         btn_row.pack(fill="x")
         for label, cmd in (
             ("Open Models Folder", lambda: os.startfile(str(MODELS_DIR)) if MODELS_DIR.exists() else None),
-            ("Open BookWrite Folder", lambda: os.startfile(str(BASE_DIR))),
-            ("Check Local Models", self._check_models_popup),
+            ("Check Local Status", self._check_models_popup),
         ):
             tk.Button(
                 btn_row,
                 text=label,
                 command=cmd,
-                bg=CARD_BORDER,
+                bg=CARD,
                 fg=TEXT,
+                activebackground=KEYCAP_BG,
                 relief="flat",
-                font=(self.ui_font, 9),
-                padx=12,
-                pady=6,
+                font=(self.ui_font, 9, "bold"),
+                padx=14,
+                pady=7,
                 cursor="hand2",
+                highlightthickness=1,
+                highlightbackground=BORDER_STRONG,
             ).pack(side="left", padx=(0, 8))
 
-    def _build_history_tab(self, parent: tk.Frame) -> None:
-        hdr = tk.Frame(parent, bg=BG)
-        hdr.pack(fill="x", pady=(0, 8))
-        tk.Label(
-            hdr,
-            text="Stored in memory (RAM) only — automatically wiped when you close the app.",
-            bg=BG,
-            fg=MUTED,
-            font=(self.ui_font, 9),
-        ).pack(side="left")
-        tk.Button(
-            hdr,
-            text="Clear History",
-            command=self._clear_history,
-            bg=CARD_BORDER,
-            fg=TEXT,
-            relief="flat",
-            font=(self.ui_font, 8),
-            padx=10,
-            pady=4,
-            cursor="hand2",
-        ).pack(side="right")
-
-        self.history_box = tk.Text(
-            parent,
-            bg=CARD,
-            fg=TEXT,
-            relief="flat",
-            wrap="word",
-            font=(self.gu_font, 11),
-            padx=12,
-            pady=10,
-            state="disabled",
-            highlightthickness=1,
-            highlightbackground=CARD_BORDER,
-        )
-        self.history_box.pack(fill="both", expand=True)
-
-    # ---------------- Pill Menu ----------------
+    # ---------------- Pill Menu (Wispr-Flow style with Mic in use footer) ----------------
 
     def _build_pill_menu_items(self) -> list[dict]:
         self._refresh_mics()
+        auto_idx, auto_label, is_auto_active = resolve_effective_mic(None, None)
         mic_opts: list[tuple[str, bool, object]] = [
-            ("System Default", self.cfg.mic_device is None, lambda: self._select_mic_by_index(None))
+            (auto_label, self.cfg.mic_device is None and not self.cfg.mic_device_name, lambda: self._select_mic(None, None))
         ]
         for idx, name in self._devices:
-            mic_opts.append((name, self.cfg.mic_device == idx, lambda i=idx: self._select_mic_by_index(i)))
+            checked = (not is_auto_active and self.cfg.mic_device_name and name.lower() == self.cfg.mic_device_name.lower()) or (
+                self.cfg.mic_device is not None and self.cfg.mic_device == idx and not self.cfg.mic_device_name
+            )
+            mic_opts.append((name, bool(checked), lambda i=idx, n=name: self._select_mic(i, n)))
 
         eng_opts = [
             (
-                ENGINE_META[k]["short"] + ("  (Gujarati + English)" if k == "sravaani" else "  (Fast, Gujlish)"),
+                f"{ENGINE_META[k]['label']}  ({ENGINE_META[k]['badge']})",
                 self.cfg.engine == k,
                 lambda key=k: self._select_engine_by_key(key),
             )
-            for k in ("sravaani", "shruti")
+            for k in ("shruti", "sravaani")
         ]
 
         return [
             {"type": "action", "icon": "clock", "label": "Hide for 1 hour", "callback": self.hide_for_one_hour},
-            {"type": "action", "icon": "gear", "label": "Settings", "callback": self.show_window},
-            {"type": "submenu", "icon": "mic", "label": "Microphone", "options": mic_opts},
+            {"type": "action", "icon": "gear", "label": "Settings", "callback": lambda: self._open_page_and_show("settings")},
+            {
+                "type": "submenu",
+                "icon": "mic",
+                "label": "Microphone",
+                "options": mic_opts,
+                "footer": f"Mic in use:\n{self._active_mic_label}",
+            },
             {"type": "submenu", "icon": "engine", "label": "Speech engine", "options": eng_opts},
-            {"type": "action", "icon": "history", "label": "Transcript history", "callback": self.open_history_tab},
+            {"type": "action", "icon": "history", "label": "Transcript history", "callback": lambda: self._open_page_and_show("home")},
             {
                 "type": "action",
                 "icon": "paste",
@@ -756,7 +1228,7 @@ class BookWriteApp:
                 "callback": self.paste_last_transcript,
             },
             {"type": "sep"},
-            {"type": "action", "icon": "quit", "label": "Quit", "callback": self.quit_app},
+            {"type": "action", "icon": "quit", "label": f"Quit {APP_NAME}", "callback": self.quit_app},
         ]
 
     # ---------------- Tray & Foreground Tracking ----------------
@@ -768,12 +1240,12 @@ class BookWriteApp:
             menu = pystray.Menu(
                 pystray.MenuItem("Start / Finish Long Session", lambda _i, _it: self._events.put(("hk_long_toggle",))),
                 pystray.MenuItem("Paste Last Transcript", lambda _i, _it: self._events.put(("paste_last",))),
-                pystray.MenuItem("Open Settings", lambda _i, _it: self._events.put(("show_main",))),
+                pystray.MenuItem(f"Open {APP_NAME}", lambda _i, _it: self._events.put(("show_main",))),
                 pystray.MenuItem("Show Floating Pill", lambda _i, _it: self._events.put(("show_pill",))),
                 pystray.Menu.SEPARATOR,
-                pystray.MenuItem("Quit BookWrite Voice", lambda _i, _it: self._events.put(("quit",))),
+                pystray.MenuItem(f"Quit {APP_NAME}", lambda _i, _it: self._events.put(("quit",))),
             )
-            self._tray = pystray.Icon("BookWriteVoice", make_tray_image(SLATE_DOT), "BookWrite Voice (Offline)", menu)
+            self._tray = pystray.Icon(APP_NAME, make_tray_image(SLATE_DOT), f"{APP_NAME} (Offline)", menu)
             threading.Thread(target=self._tray.run, daemon=True).start()
         except Exception:
             self._tray = None
@@ -797,120 +1269,60 @@ class BookWriteApp:
 
     def _refresh_mics(self) -> None:
         self._devices = list_input_devices()
-        labels = ["System Default"] + [name for _, name in self._devices]
-        self.mic_box.configure(values=labels)
-        chosen = "System Default"
-        if self.cfg.mic_device is not None:
-            for idx, name in self._devices:
-                if idx == self.cfg.mic_device:
-                    chosen = name
-                    break
-        self.mic_var.set(chosen)
+        _, auto_label, _ = resolve_effective_mic(None, None)
+        eff_idx, eff_label, is_auto = resolve_effective_mic(self.cfg.mic_device, self.cfg.mic_device_name)
+        self._active_mic_label = eff_label
 
-    def _select_mic_by_index(self, dev_idx: int | None) -> None:
+        labels = [auto_label] + [name for _, name in self._devices]
+        self.mic_box.configure(values=labels)
+        self.mic_var.set(auto_label if is_auto else eff_label)
+        self.mic_in_use_var.set(f"Mic in use: {eff_label}")
+        self._update_summary_card()
+
+    def _select_mic(self, dev_idx: int | None, dev_name: str | None) -> None:
         self.cfg.mic_device = dev_idx
+        self.cfg.mic_device_name = dev_name
         save_config(self.cfg)
         self._refresh_mics()
 
     def _on_mic_change(self, _event=None) -> None:
         sel = self.mic_var.get()
-        idx_val: int | None = None
-        if sel != "System Default":
-            for idx, name in self._devices:
-                if name == sel:
-                    idx_val = idx
-                    break
-        self.cfg.mic_device = idx_val
-        save_config(self.cfg)
+        if sel.startswith("Auto-detect"):
+            self._select_mic(None, None)
+            return
+        for idx, name in self._devices:
+            if name == sel:
+                self._select_mic(idx, name)
+                return
+        self._select_mic(None, None)
 
     def _select_engine_by_key(self, key: str) -> None:
         if key == self.cfg.engine:
             return
         self.cfg.engine = key
-        self.engine_var.set(self.engine_labels[key])
-        self.engine_detail_var.set(ENGINE_META[key]["detail"])
         save_config(self.cfg)
-        # Drop old engine immediately; wake new one if not in low-RAM standby
+        self._refresh_engine_cards()
         self._unload_engine()
         if self.cfg.low_ram_standby:
-            short = ENGINE_META[key]["short"]
-            self._set_visual_state("standby", f"Standby (Low RAM) — press hotkey to wake {short}", SLATE_DOT)
+            self._set_visual_state("standby", "Standby · Low RAM", SLATE_DOT)
         else:
             self._ensure_engine_loading_async()
-
-    def _on_engine_change(self, _event=None) -> None:
-        key = self._engine_by_label.get(self.engine_var.get(), "shruti")
-        self._select_engine_by_key(key)
+            self._ensure_punct_loading_async()
+        self._update_summary_card()
 
     def _on_hotkey_setting_change(self, _event=None) -> None:
         hk = self._hk_by_label.get(self.hotkey_var.get(), "lctrl+lshift")
-        mode = self._mode_by_label.get(self.mode_var.get(), "hybrid")
-        if hk not in ("lctrl+lshift", "lctrl+lalt") and mode == "hybrid":
-            mode = "push_to_talk"
-            self.mode_var.set(self._mode_labels[mode])
+        mode = "hybrid" if hk == "lctrl+lshift" else "push_to_talk"
         self.cfg.hotkey = hk
         self.cfg.mode = mode
         save_config(self.cfg)
         self._hotkeys.configure(self.cfg.hotkey, self.cfg.mode)
-        self._update_hint()
+        self._update_hotkey_explain()
+        self._render_shortcut_strip()
 
-    def _on_apply_hotwords(self) -> None:
-        raw = self.hotwords_var.get()
-        words = [w.strip() for w in raw.replace("\n", ",").split(",") if w.strip()]
-        self.cfg.hotwords = words
+    def _on_pill_dock_changed(self, dock: str) -> None:
+        self.cfg.pill_dock = dock
         save_config(self.cfg)
-        self._unload_engine()
-        if not self.cfg.low_ram_standby:
-            self._ensure_engine_loading_async()
-        else:
-            short = ENGINE_META[self.cfg.engine]["short"]
-            self._set_visual_state("standby", f"Words saved • Standby ({short} wakes on hotkey)", SLATE_DOT)
-
-    def _on_low_ram_toggle(self) -> None:
-        self.cfg.low_ram_standby = bool(self.low_ram_var.get())
-        save_config(self.cfg)
-        if not self.cfg.low_ram_standby and self._engine is None:
-            self._ensure_engine_loading_async()
-
-    def _on_punct_toggle(self) -> None:
-        self.cfg.auto_punctuate = bool(self.auto_punct_var.get())
-        save_config(self.cfg)
-        if not self.cfg.auto_punctuate:
-            self._unload_punctuator()
-
-    def _save_toggles(self) -> None:
-        self.cfg.auto_paste = bool(self.auto_paste_var.get())
-        self.cfg.append_space = bool(self.append_space_var.get())
-        self.cfg.restore_clipboard = bool(self.restore_clip_var.get())
-        self.cfg.auto_punctuate = bool(self.auto_punct_var.get())
-        self.cfg.live_paste_long_session = bool(self.live_paste_var.get())
-        self.cfg.keep_session_history = bool(self.history_var.get())
-        save_config(self.cfg)
-
-    def _on_toggle_pill(self) -> None:
-        self.cfg.show_pill = bool(self.show_pill_var.get())
-        save_config(self.cfg)
-        if self.cfg.show_pill:
-            self._snoozed_until = 0.0
-            self.pill.show()
-        else:
-            self.pill.hide()
-
-    def _save_pill_position(self, x: int, y: int) -> None:
-        self.cfg.pill_x = x
-        self.cfg.pill_y = y
-        save_config(self.cfg)
-
-    def _update_hint(self) -> None:
-        if self.cfg.mode == "hybrid" and self.cfg.hotkey in ("lctrl+lshift", "lctrl+lalt"):
-            pair = HOTKEY_SHORT.get(self.cfg.hotkey, self.cfg.hotkey)
-            self.hint_var.set(
-                f"Hold {pair} = short dictation   •   {pair} + X (or 2× tap) = long session   •   Esc = cancel"
-            )
-        else:
-            hk_label = HOTKEY_SHORT.get(self.cfg.hotkey, self.cfg.hotkey)
-            verb = "Hold" if self.cfg.mode == "push_to_talk" else "Press"
-            self.hint_var.set(f"{verb} {hk_label} anywhere to dictate Gujarati or English offline.")
 
     def _check_models_popup(self) -> None:
         avail = get_engine_availability()
@@ -920,45 +1332,60 @@ class BookWriteApp:
             lines.append(f"{mark} {ENGINE_META[k]['short']}: {msg}")
         p_ok = is_punct_model_ready()
         lines.append(f"{'✓' if p_ok else '✗'} Auto Punctuation (. , ? : -): {'Ready offline' if p_ok else 'Missing'}")
-        mem_state = "Loaded in RAM" if self._engine is not None else "Unloaded (Low-RAM standby)"
-        p_mem = "Loaded" if (self._punct is not None and self._punct.is_loaded) else "Unloaded"
-        lines.append(f"\nActive speech model: {mem_state} | Punctuator: {p_mem}")
-        lines.append(f"Models folder: {MODELS_DIR}")
-        lines.append(f"Settings file: {CONFIG_PATH}")
-        lines.append("Runtime offline flags:")
-        for env in ("HF_HUB_OFFLINE", "CACTUS_TELEMETRY", "NEEDLE_TELEMETRY", "DO_NOT_TRACK"):
+        mem_state = "Loaded" if self._engine is not None else "Standby (unloaded)"
+        p_mem = "Loaded" if (self._punct is not None and self._punct.is_loaded) else "Standby"
+        lines.append(f"\nMemory: Speech={mem_state} | Punctuation={p_mem}")
+        lines.append(f"Models: {MODELS_DIR}")
+        lines.append(f"Config: {CONFIG_PATH}")
+        lines.append("\nOffline flags:")
+        for env in ("HF_HUB_OFFLINE", "CACTUS_TELEMETRY", "DO_NOT_TRACK"):
             lines.append(f"  {env} = {os.environ.get(env, '(unset)')}")
-        messagebox.showinfo("Offline Model & Privacy Check", "\n".join(lines), parent=self.root)
+        messagebox.showinfo(f"{APP_NAME} — Local Offline Status", "\n".join(lines), parent=self.root)
 
-    def _copy_preview(self) -> None:
-        txt = self.preview_box.get("1.0", "end-1c")
-        if txt:
-            set_clipboard_text(txt)
+    def _copy_text_feedback(self, text: str) -> None:
+        if text and set_clipboard_text(text):
+            prev_msg = self.status_var.get()
+            self.status_var.set("Copied ✓")
+            self.root.after(1200, lambda m=prev_msg: self.status_var.set(m) if self._state in ("ready", "standby") else None)
+
+    def _paste_specific_text(self, text: str) -> None:
+        if not text:
+            return
+        target = self._last_external_hwnd
+        payload = text + " "
+
+        def _do() -> None:
+            paste_text_into_active_window(payload, restore_clipboard=True, target_hwnd=target)
+
+        threading.Thread(target=_do, daemon=True).start()
 
     def _clear_history(self) -> None:
         self._history.clear()
-        self.history_box.configure(state="normal")
-        self.history_box.delete("1.0", "end")
-        self.history_box.configure(state="disabled")
+        self._words_today = 0
+        self._render_history_list()
+        self._update_summary_card()
 
     def _append_history(self, text: str) -> None:
         if not self.cfg.keep_session_history or not text:
             return
-        ts = datetime.now().strftime("%H:%M:%S")
+        ts = datetime.now().strftime("%I:%M %p").lstrip("0")
         short = ENGINE_META[self.cfg.engine]["short"]
         self._history.append((ts, short, text))
-        self.history_box.configure(state="normal")
-        self.history_box.insert("end", f"[{ts} · {short}]\n{text}\n\n")
-        self.history_box.see("end")
-        self.history_box.configure(state="disabled")
+        self._words_today += len(text.split())
+        if self._current_page == "home":
+            self._render_history_list()
+        self._update_summary_card()
+
+    def _open_page_and_show(self, page: str) -> None:
+        self._show_page(page)
+        self.show_window()
 
     def hide_for_one_hour(self) -> None:
         self._snoozed_until = time.monotonic() + 3600.0
         self.pill.hide()
         self.root.withdraw()
         self._unload_engine()
-        short = ENGINE_META[self.cfg.engine]["short"]
-        self._set_visual_state("standby", f"Snoozed 1h (Low RAM) • {short}", SLATE_DOT)
+        self._set_visual_state("standby", "Hidden (1h)", SLATE_DOT)
         if self._restore_job is not None:
             try:
                 self.root.after_cancel(self._restore_job)
@@ -973,51 +1400,77 @@ class BookWriteApp:
             self.pill.show()
 
     def minimize_to_pill(self) -> None:
-        """Close Settings window softly into floating pill + tray (Wispr Flow style)."""
         self.root.withdraw()
         self.cfg.show_pill = True
-        self.show_pill_var.set(True)
         save_config(self.cfg)
+        sw = self._switch_labels.get("show_pill")
+        if sw is not None:
+            sw.configure(image=self._toggle_img(True))
         self.pill.show()
 
-    def open_history_tab(self) -> None:
-        self.nb.select(self.tab_history)
-        self.show_window()
-
     def paste_last_transcript(self) -> None:
-        if not self._last_transcript:
-            return
-        text = self._last_transcript + (" " if self.cfg.append_space else "")
-        target = self._last_external_hwnd
-        restore = self.cfg.restore_clipboard
+        self._paste_specific_text(self._last_transcript)
 
-        def _do() -> None:
-            paste_text_into_active_window(text, restore_clipboard=restore, target_hwnd=target)
-
-        threading.Thread(target=_do, daemon=True).start()
-
-    # ---------------- Lazy Load & Low-RAM Unload ----------------
+    # ---------------- Parallel Lazy Load & Low-RAM Unload ----------------
 
     def _unload_punctuator(self) -> None:
+        self._punct_version += 1
         with self._punct_lock:
             old_p = self._punct
             self._punct = None
+            self._punct_loading = False
+            self._punct_loaded_event.clear()
         if old_p is not None:
             try:
                 old_p.close()
             except Exception:
                 pass
 
+    def _ensure_punct_loading_async(self) -> None:
+        if not self.cfg.auto_punctuate or not is_punct_model_ready():
+            return
+        with self._punct_lock:
+            if self._punct is not None or self._punct_loading:
+                return
+            self._punct_loading = True
+            self._punct_loaded_event.clear()
+            version = self._punct_version
+        threads = self.cfg.num_threads
+
+        def _worker() -> None:
+            try:
+                p = OfflinePunctuator(num_threads=threads)
+                p.load()
+                with self._punct_lock:
+                    if version != self._punct_version:
+                        p.close()
+                        return
+                    self._punct = p
+                    self._punct_loading = False
+                    self._punct_loaded_event.set()
+            except Exception:
+                with self._punct_lock:
+                    if version == self._punct_version:
+                        self._punct_loading = False
+                        self._punct_loaded_event.set()
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def _maybe_punctuate(self, text: str) -> str:
         if not text or not self.cfg.auto_punctuate or not is_punct_model_ready():
             return text
         try:
             with self._punct_lock:
-                if self._punct is None:
-                    p = OfflinePunctuator(num_threads=self.cfg.num_threads)
-                    p.load()
-                    self._punct = p
                 p = self._punct
+                need_start = p is None and not self._punct_loading
+            if p is None:
+                if need_start:
+                    self._ensure_punct_loading_async()
+                self._punct_loaded_event.wait(timeout=20.0)
+                with self._punct_lock:
+                    p = self._punct
+            if p is None:
+                return text
             return p.punctuate(text)
         except Exception:
             return text
@@ -1036,6 +1489,7 @@ class BookWriteApp:
                 pass
         self._unload_punctuator()
         gc.collect()
+        self._update_summary_card()
 
     def _ensure_engine_loading_async(self, silent_if_recording: bool = False) -> None:
         with self._engine_lock:
@@ -1053,7 +1507,7 @@ class BookWriteApp:
         hw_score = self.cfg.hotwords_score
 
         if not silent_if_recording:
-            self._set_visual_state("loading", f"Loading {short} offline…", ACCENT)
+            self._set_visual_state("loading", f"Waking {short}…", AMBER)
 
         def _worker() -> None:
             t0 = time.monotonic()
@@ -1085,6 +1539,7 @@ class BookWriteApp:
             need_start = not self._engine_loading
         if need_start:
             self._ensure_engine_loading_async(silent_if_recording=True)
+        self._ensure_punct_loading_async()
         self._engine_loaded_event.wait(timeout=timeout)
         with self._engine_lock:
             return self._engine
@@ -1099,8 +1554,7 @@ class BookWriteApp:
             and (time.monotonic() - self._last_activity) >= self.cfg.idle_unload_seconds
         ):
             self._unload_engine()
-            short = ENGINE_META[self.cfg.engine]["short"]
-            self._set_visual_state("standby", f"Standby (Low RAM) — press hotkey to wake {short}", SLATE_DOT)
+            self._set_visual_state("standby", "Standby · Low RAM", SLATE_DOT)
         self.root.after(5000, self._check_idle_unload)
 
     # ---------------- State & Recording ----------------
@@ -1112,40 +1566,38 @@ class BookWriteApp:
         self._update_tray_color(color)
         if state == "loading":
             self.cancel_btn.pack_forget()
-            self.pill.set_idle(ACCENT)
-            self.record_btn.configure(text="Waking…", bg=CARD_BORDER, fg=MUTED, state="disabled")
+            self.pill.set_idle(AMBER)
+            self.record_btn.configure(text="Waking…", bg=KEYCAP_BG, fg=MUTED, state="disabled")
         elif state == "standby":
             self.cancel_btn.pack_forget()
             self.pill.set_idle(SLATE_DOT)
-            self.record_btn.configure(text="Start Long Session", bg=ACCENT, fg="#11141A", state="normal")
+            self.record_btn.configure(text="Start Long Session", bg=TEXT, fg="#FFFFFF", state="normal")
         elif state == "recording":
             if self._is_long_session:
                 self.cancel_btn.pack(side="left", padx=(0, 8))
-                self.record_btn.configure(text="Done (Write)", bg="#10B981", fg="#0B1F17", state="normal")
+                self.record_btn.configure(text="Done", bg=MINT, fg="#FFFFFF", state="normal")
             else:
                 self.cancel_btn.pack_forget()
-                self.record_btn.configure(text="Release to Write", bg=RED, fg=TEXT, state="normal")
+                self.record_btn.configure(text="Listening…", bg=RED, fg="#FFFFFF", state="normal")
         elif state == "transcribing":
             self.cancel_btn.pack_forget()
             self.pill.set_busy("Writing…")
-            self.record_btn.configure(text="Working…", bg=CARD_BORDER, fg=MUTED, state="disabled")
+            self.record_btn.configure(text="Writing…", bg=KEYCAP_BG, fg=MUTED, state="disabled")
         elif state == "error":
             self.cancel_btn.pack_forget()
             self.pill.set_idle(RED)
-            self.record_btn.configure(text="Start Long Session", bg=ACCENT, fg="#11141A", state="normal")
+            self.record_btn.configure(text="Start Long Session", bg=TEXT, fg="#FFFFFF", state="normal")
         else:
             self.cancel_btn.pack_forget()
             self.pill.set_idle(MINT)
-            self.record_btn.configure(text="Start Long Session", bg=ACCENT, fg="#11141A", state="normal")
+            self.record_btn.configure(text="Start Long Session", bg=TEXT, fg="#FFFFFF", state="normal")
+        self._update_summary_card()
 
     def _ready_or_standby(self, prefix: str = "") -> None:
-        short = ENGINE_META[self.cfg.engine]["short"]
         if self._engine is not None:
-            msg = f"{prefix}Ready ({short})" if prefix else f"Ready offline ({short})"
-            self._set_visual_state("ready", msg, MINT)
+            self._set_visual_state("ready", f"{prefix}Ready" if prefix else "Ready · Offline", MINT)
         else:
-            msg = f"{prefix}Standby (Low RAM) • {short}" if prefix else f"Standby (Low RAM) — press hotkey to wake {short}"
-            self._set_visual_state("standby", msg, SLATE_DOT)
+            self._set_visual_state("standby", f"{prefix}Standby" if prefix else "Standby · Low RAM", SLATE_DOT)
 
     def _on_audio_level(self, level: float) -> None:
         self._level = level
@@ -1165,9 +1617,6 @@ class BookWriteApp:
         self._session_live_text = ""
         self._session_live_pasted = False
         live_paste = self.cfg.live_paste_long_session
-        auto_paste = self.cfg.auto_paste
-        append_space = self.cfg.append_space
-        restore_clip = self.cfg.restore_clipboard
         target_hwnd = self._session_target_hwnd
 
         def _worker() -> None:
@@ -1205,20 +1654,16 @@ class BookWriteApp:
                     continue
 
                 if text:
-                    if live_paste and auto_paste:
+                    if live_paste:
                         text = self._maybe_punctuate(text)
                         self._session_live_pasted = True
-                        paste_text_into_active_window(
-                            text + (" " if append_space else ""),
-                            restore_clipboard=restore_clip,
-                            target_hwnd=target_hwnd,
-                        )
+                        paste_text_into_active_window(text + " ", restore_clipboard=True, target_hwnd=target_hwnd)
                         self._events.put(("live_chunk", session_id, text))
                     else:
                         self._session_parts.append(text)
 
                 if kind == "final":
-                    if live_paste and auto_paste:
+                    if live_paste:
                         dt = time.monotonic() - t_start_final
                         self._events.put(("long_finished_live", session_id, dt))
                     else:
@@ -1227,12 +1672,8 @@ class BookWriteApp:
                             full_text = self._maybe_punctuate(full_text)
                         dt = time.monotonic() - t_start_final
                         pasted = False
-                        if full_text and auto_paste:
-                            pasted = paste_text_into_active_window(
-                                full_text + (" " if append_space else ""),
-                                restore_clipboard=restore_clip,
-                                target_hwnd=target_hwnd,
-                            )
+                        if full_text:
+                            pasted = paste_text_into_active_window(full_text + " ", restore_clipboard=True, target_hwnd=target_hwnd)
                         self._events.put(("transcribed", session_id, full_text, dt, pasted))
                     break
 
@@ -1253,23 +1694,28 @@ class BookWriteApp:
         self._session_live_pasted = False
         self._session_target_hwnd = self._last_external_hwnd
 
-        # Open mic immediately (0ms delay), then wake model in parallel!
+        # Resolve active mic fresh (supports Bluetooth / USB hot-plug!)
+        mic_idx, mic_label, _ = resolve_effective_mic(self.cfg.mic_device, self.cfg.mic_device_name)
+        self._active_mic_label = mic_label
+        self.mic_in_use_var.set(f"Mic in use: {mic_label}")
+
         try:
-            self._recorder.start(device=self.cfg.mic_device)
+            self._recorder.start(device=mic_idx)
         except Exception as exc:
             self._is_long_session = False
-            self._ready_or_standby(prefix=f"Mic error: {exc} • ")
+            self._ready_or_standby(prefix=f"Mic error · ")
             return
 
+        # Parallel pre-warm: both ASR and auto-punctuator wake while the user speaks
         self._ensure_engine_loading_async(silent_if_recording=True)
+        self._ensure_punct_loading_async()
 
-        short = ENGINE_META[self.cfg.engine]["short"]
         if is_long:
             self._ensure_chunk_worker(self._session_id)
-            self._set_visual_state("recording", f"Long Session… click Done when finished ({short})", RED)
+            self._set_visual_state("recording", "Long Session…", RED)
             self.pill.set_recording("0:00", 0.15, is_long=True)
         else:
-            self._set_visual_state("recording", f"Listening… release to write ({short})", RED)
+            self._set_visual_state("recording", "Listening…", RED)
             self.pill.set_recording("0:00", 0.15, is_long=False)
 
     def start_short_session(self) -> None:
@@ -1290,7 +1736,7 @@ class BookWriteApp:
             q.put(None)
         self._recorder.stop()
         self._last_activity = time.monotonic()
-        self._ready_or_standby(prefix="Cancelled • ")
+        self._ready_or_standby(prefix="Cancelled · ")
 
     def finish_recording(self) -> None:
         if self._state != "recording":
@@ -1304,7 +1750,7 @@ class BookWriteApp:
             q = self._session_queue
             self._session_queue = None
             self._is_long_session = False
-            self._set_visual_state("transcribing", "Finishing long session…", ACCENT)
+            self._set_visual_state("transcribing", "Writing…", AMBER)
             q.put(("final", audio))
             return
 
@@ -1313,10 +1759,7 @@ class BookWriteApp:
             self._ready_or_standby()
             return
 
-        self._set_visual_state("transcribing", "Transcribing offline…", ACCENT)
-        auto_paste = self.cfg.auto_paste
-        append_space = self.cfg.append_space
-        restore_clip = self.cfg.restore_clipboard
+        self._set_visual_state("transcribing", "Writing…", AMBER)
         target_hwnd = self._session_target_hwnd
 
         def _worker() -> None:
@@ -1333,13 +1776,8 @@ class BookWriteApp:
                     text = self._maybe_punctuate(text)
                 dt = time.monotonic() - t0
                 pasted = False
-                if text and auto_paste:
-                    to_paste = text + (" " if append_space else "")
-                    pasted = paste_text_into_active_window(
-                        to_paste,
-                        restore_clipboard=restore_clip,
-                        target_hwnd=target_hwnd,
-                    )
+                if text:
+                    pasted = paste_text_into_active_window(text + " ", restore_clipboard=True, target_hwnd=target_hwnd)
                 self._events.put(("transcribed", session_id, text, dt, pasted))
             except Exception as exc:
                 self._events.put(("transcribe_error", str(exc)))
@@ -1368,12 +1806,12 @@ class BookWriteApp:
             mm, ss = divmod(sec, 60)
             self.pill.set_recording(f"{mm}:{ss:02d}", self._level, is_long=self._is_long_session)
             w = max(1, self.main_meter.winfo_width())
-            self.main_meter.coords(self._main_bar, 0, 0, int(round(self._level * w)), 6)
+            self.main_meter.coords(self._main_bar, 0, 0, int(round(self._level * w)), 3)
         elif self._state == "transcribing":
             self.pill.set_busy("Writing…")
-            self.main_meter.coords(self._main_bar, 0, 0, 0, 6)
+            self.main_meter.coords(self._main_bar, 0, 0, 0, 3)
         else:
-            self.main_meter.coords(self._main_bar, 0, 0, 0, 6)
+            self.main_meter.coords(self._main_bar, 0, 0, 0, 3)
         self.root.after(70, self._tick_timer)
 
     def _poll_events(self) -> None:
@@ -1384,18 +1822,17 @@ class BookWriteApp:
                 ev = self._events.get_nowait()
                 kind = ev[0]
                 if kind == "engine_loaded":
-                    _, version, short, dt = ev
+                    _, version, _short, _dt = ev
                     if version != self._engine_version:
                         continue
-                    # Do not interrupt recording/transcribing status visually
                     if self._state in ("loading", "standby"):
-                        self._set_visual_state("ready", f"Ready offline ({short}, woke in {dt:.1f}s)", MINT)
+                        self._set_visual_state("ready", "Ready · Offline", MINT)
                 elif kind == "engine_error":
                     _, version, msg = ev
                     if version != self._engine_version:
                         continue
-                    self._set_visual_state("error", f"Model error: {msg}", RED)
-                    messagebox.showerror("BookWrite Voice — Engine Error", msg, parent=self.root)
+                    self._set_visual_state("error", "Model error", RED)
+                    messagebox.showerror(f"{APP_NAME} — Engine Error", msg, parent=self.root)
                 elif kind == "hk_short_start":
                     if self._state in ("ready", "standby"):
                         self.start_short_session()
@@ -1408,10 +1845,9 @@ class BookWriteApp:
                     elif self._state == "recording" and not self._is_long_session:
                         self._is_long_session = True
                         self._ensure_chunk_worker(self._session_id)
-                        short = ENGINE_META[self.cfg.engine]["short"]
                         sec = int(self._recorder.elapsed_seconds)
                         mm, ss = divmod(sec, 60)
-                        self._set_visual_state("recording", f"Long Session… click Done when finished ({short})", RED)
+                        self._set_visual_state("recording", "Long Session…", RED)
                         self.pill.set_recording(f"{mm}:{ss:02d}", self._level, is_long=True)
                 elif kind == "hk_long_toggle":
                     if self._state in ("ready", "standby"):
@@ -1431,44 +1867,41 @@ class BookWriteApp:
                     if sid == self._session_id and chunk_text:
                         self._session_live_text = (self._session_live_text + " " + chunk_text).strip()
                         self._last_transcript = self._session_live_text
-                        self.preview_box.insert("end", chunk_text + " ")
-                        self.preview_box.see("end")
                         self._append_history(chunk_text)
                 elif kind == "long_finished_live":
-                    _, sid, dt = ev
+                    _, sid, _dt = ev
                     if sid != self._session_id:
                         continue
                     self._last_activity = time.monotonic()
-                    self.preview_box.insert("end", "\n")
-                    self._ready_or_standby(prefix=f"Long session done ({dt:.1f}s) • ")
+                    self._ready_or_standby(prefix="Done ✓ · ")
                     self.pill.set_inserted("Done ✓")
                     self.root.after(1400, self._restore_idle_pill)
                 elif kind == "transcribed":
-                    _, sid, text, dt, pasted = ev
+                    _, sid, text, _dt, pasted = ev
                     if sid != self._session_id:
                         continue
                     self._last_activity = time.monotonic()
                     if text:
                         self._last_transcript = text
-                        self.preview_box.insert("end", text + "\n")
-                        self.preview_box.see("end")
                         self._append_history(text)
-                        badge = "Inserted ✓" if pasted else f"Done ({dt:.1f}s)"
-                        self._ready_or_standby(prefix=f"{badge} ({dt:.1f}s) • ")
+                        badge = "Inserted ✓" if pasted else "Done ✓"
+                        self._ready_or_standby(prefix=f"{badge} · ")
                         self.pill.set_inserted(badge)
                         self.root.after(1400, self._restore_idle_pill)
                     else:
-                        self._ready_or_standby(prefix="No speech heard • ")
+                        self._ready_or_standby(prefix="No speech · ")
                 elif kind == "transcribe_error":
                     _, msg = ev
-                    self._ready_or_standby(prefix=f"Error: {msg} • ")
+                    self._ready_or_standby(prefix=f"Error · ")
                 elif kind == "show_main":
                     self.show_window()
                 elif kind == "show_pill":
                     self._end_snooze()
                     self.cfg.show_pill = True
-                    self.show_pill_var.set(True)
                     save_config(self.cfg)
+                    sw = self._switch_labels.get("show_pill")
+                    if sw is not None:
+                        sw.configure(image=self._toggle_img(True))
                     self.pill.show()
                 elif kind == "quit":
                     self.quit_app()

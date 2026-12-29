@@ -377,7 +377,7 @@ def paste_text_into_active_window(
 
     seq_after_set = user32.GetClipboardSequenceNumber()
 
-    # If BookWrite Voice itself is focused, return focus to Word / chat / editor first!
+    # If DFlow itself is focused, return focus to Word / chat / editor first!
     cur = get_foreground_hwnd()
     if target_hwnd and (not cur or is_own_window(cur)):
         restore_focus(target_hwnd)

@@ -1,1 +1,1 @@
-"""BookWrite Voice — 100% offline Gujarati & English dictation app."""
+"""DFlow (guj-offline-asr) — 100% offline Gujarati & English voice dictation."""

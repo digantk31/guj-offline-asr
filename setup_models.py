@@ -1,4 +1,4 @@
-"""Download and verify local offline models for BookWrite Voice.
+"""Download and verify local offline models for DFlow (guj-offline-asr).
 
 Models:
 1. SraVaani 1.5 (sherpa-onnx int8, MIT license, ~502 MB)
@@ -131,7 +131,7 @@ def main() -> int:
     download_punct()
     warmup_shruti_runtime()
     print("\nAll offline models are downloaded and verified inside:", MODELS_DIR)
-    print("From this point on, BookWrite Voice runs 100% offline with zero internet needed.")
+    print("From this point on, DFlow runs 100% offline with zero internet needed.")
     return 0
 
 

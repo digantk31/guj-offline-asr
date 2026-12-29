@@ -1,4 +1,4 @@
-r"""Reproducible offline smoke test for BookWrite Voice (no internet, no mic required).
+r"""Reproducible offline smoke test for DFlow (no internet, no mic required).
 
 Run:
     $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"
@@ -24,12 +24,12 @@ enforce_offline_env()
 
 from pynput import keyboard
 
-from app.audio import SAMPLE_RATE, AudioRecorder
+from app.audio import SAMPLE_RATE, AudioRecorder, resolve_effective_mic
 from app.engines import get_engine_availability
 from app.hotkeys import GlobalHotkeyManager
 from app.paste import GWL_EXSTYLE, WS_EX_NOACTIVATE, get_clipboard_text, get_window_hwnd, set_clipboard_text
 from app.punctuate import OfflinePunctuator, is_punct_model_ready
-from app.ui import BookWriteApp
+from app.ui import PREFERENCE_INFO, DFlowApp
 
 
 def test_hotkeys() -> None:
@@ -50,8 +50,13 @@ def test_hotkeys() -> None:
     hk._spawn = lambda fn: fn()
     hk.configure("lctrl+lshift", "hybrid")
 
-    # 1. Ctrl+Shift+V / Z / Space within 140ms debounce -> zero events
-    for third in (keyboard.KeyCode.from_vk(0x56), keyboard.KeyCode.from_vk(0x5A), keyboard.Key.space):
+    # 1. Ctrl+Shift+X / V / Z / Space within 140ms debounce -> ZERO events (strikethrough-safe!)
+    for third in (
+        keyboard.KeyCode.from_vk(0x58),  # X
+        keyboard.KeyCode.from_vk(0x56),  # V
+        keyboard.KeyCode.from_vk(0x5A),  # Z
+        keyboard.Key.space,
+    ):
         events.clear()
         hk._handle_press(keyboard.Key.ctrl_l)
         hk._handle_press(keyboard.Key.shift_l)
@@ -72,29 +77,7 @@ def test_hotkeys() -> None:
     hk._handle_release(keyboard.Key.ctrl_l)
     assert events == ["short_start", "short_stop"], f"Short hold failed: {events}"
 
-    # 3. +X starts long session, tapping pair finishes it
-    events.clear()
-    time.sleep(0.38)
-    hk._handle_press(keyboard.Key.ctrl_l)
-    hk._handle_press(keyboard.Key.shift_l)
-    time.sleep(0.03)
-    hk._handle_press(keyboard.KeyCode.from_vk(0x58))
-    hk._handle_release(keyboard.KeyCode.from_vk(0x58))
-    hk._handle_release(keyboard.Key.shift_l)
-    hk._handle_release(keyboard.Key.ctrl_l)
-    time.sleep(0.16)
-    assert events == ["long_toggle"] and state["long"], f"+X start failed: {events}"
-
-    events.clear()
-    time.sleep(0.38)
-    hk._handle_press(keyboard.Key.ctrl_l)
-    hk._handle_press(keyboard.Key.shift_l)
-    time.sleep(0.05)
-    hk._handle_release(keyboard.Key.shift_l)
-    hk._handle_release(keyboard.Key.ctrl_l)
-    assert events == ["long_toggle"] and not state["long"], f"Long finish failed: {events}"
-
-    # 4. Double-tap locks long session with no short flicker
+    # 3. Double-tap locks long session with zero short flicker
     events.clear()
     time.sleep(0.38)
     hk._handle_press(keyboard.Key.ctrl_l)
@@ -110,15 +93,33 @@ def test_hotkeys() -> None:
     hk._handle_release(keyboard.Key.ctrl_l)
     assert events == ["long_start"] and state["long"], f"Double-tap failed: {events}"
 
-    # 5. Esc cancels long session
+    # 4. Single tap finishes active long session
+    events.clear()
+    time.sleep(0.38)
+    hk._handle_press(keyboard.Key.ctrl_l)
+    hk._handle_press(keyboard.Key.shift_l)
+    time.sleep(0.05)
+    hk._handle_release(keyboard.Key.shift_l)
+    hk._handle_release(keyboard.Key.ctrl_l)
+    assert events == ["long_toggle"] and not state["long"], f"Long finish failed: {events}"
+
+    # 5. Esc cancels active long session
+    state.update(long=True, rec=True)
     events.clear()
     hk._handle_press(keyboard.Key.esc)
     hk._handle_release(keyboard.Key.esc)
     assert events == ["cancel"] and not state["long"], f"Esc cancel failed: {events}"
-    print("[PASS] Hotkey hybrid state machine + 140ms debounce")
+    print("[PASS] Hotkey hybrid state machine (+X removed, 140ms debounce)")
 
 
-def test_audio_chunker() -> None:
+def test_audio_and_autodetect() -> None:
+    _, label, is_auto = resolve_effective_mic(None, None)
+    assert is_auto and label.startswith("Auto-detect"), f"Bad auto-detect label: {label!r}"
+
+    # Unplugged saved mic gracefully falls back to Auto-detect
+    _, fb_label, fb_auto = resolve_effective_mic(9999, "NonExistent Bluetooth Earbuds")
+    assert fb_auto and fb_label.startswith("Auto-detect"), f"Fallback failed: {fb_label!r}"
+
     rec = AudioRecorder()
     rec._recording = True
     rec._buffer = np.zeros(9 * SAMPLE_RATE, dtype=np.float32)
@@ -134,7 +135,7 @@ def test_audio_chunker() -> None:
     rec._buffer = (np.random.randn(19 * SAMPLE_RATE) * 0.08).astype(np.float32)
     chunk2 = rec.pop_ready_chunk(soft_sec=8.0, hard_sec=18.0)
     assert chunk2 is not None and chunk2.size > 9 * SAMPLE_RATE
-    print("[PASS] Pause-aware audio chunker")
+    print(f"[PASS] Audio chunker + mic auto-detect ({label})")
 
 
 def test_clipboard_unicode() -> None:
@@ -160,7 +161,6 @@ def test_punctuation_and_long_chunks() -> None:
         num_out = p.punctuate("કાલે 10:30 વાગ્યે meeting છે અને કિંમત 1,000 રૂપિયા છે")
         assert "10:30" in num_out and "1,000" in num_out, f"Number corrupted: {num_out!r}"
 
-        # Regression check for baked-in 512-token truncation
         long_in = ("આજે હું મારી નવી વાર્તાનો પહેલો અધ્યાય લખી રહ્યો છું શું તમે એ વાંચવા માંગો છો હા ચોક્કસ " * 25).strip()
         long_out = p.punctuate(long_in)
         assert long_out.count("?") >= 24 and long_out.count(".") >= 45, f"Tail truncated: {long_out[-120:]!r}"
@@ -169,17 +169,33 @@ def test_punctuation_and_long_chunks() -> None:
     print("[PASS] Offline punctuation, casing, numbers & >512-token chapters")
 
 
-def test_ui_and_pill() -> None:
+def test_ui_pill_and_snap_zones() -> None:
     avail = get_engine_availability()
     assert avail["sravaani"][0] and avail["shruti"][0], f"Missing models: {avail}"
+    assert len(PREFERENCE_INFO) == 5, f"Expected 5 Settings toggles, got {len(PREFERENCE_INFO)}"
 
-    app = BookWriteApp()
+    app = DFlowApp()
     app.root.update()
-    pill_hwnd = get_window_hwnd(app.pill.win)
-    exstyle = ctypes.WinDLL("user32").GetWindowLongPtrW(pill_hwnd, GWL_EXSTYLE)
-    assert bool(exstyle & WS_EX_NOACTIVATE), "Floating pill missing WS_EX_NOACTIVATE"
 
-    # Exercise visual states & popup menu
+    # Check pill + snap overlays are WS_EX_NOACTIVATE
+    u32 = ctypes.WinDLL("user32")
+    pill_hwnd = get_window_hwnd(app.pill.win)
+    assert bool(u32.GetWindowLongPtrW(pill_hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE), "Pill missing WS_EX_NOACTIVATE"
+
+    # Exercise all 3 dock positions (left, right, bottom)
+    for dock in ("left", "bottom", "right"):
+        app.pill.snap_to_dock(dock, notify=False)
+        app.root.update()
+
+    # Exercise snap overlay show + hide
+    app.pill.snap_overlay.show_and_highlight(20, app.root.winfo_screenheight() // 2)
+    app.root.update()
+    for zwin in app.pill.snap_overlay._zones.values():
+        zhwnd = get_window_hwnd(zwin)
+        assert bool(u32.GetWindowLongPtrW(zhwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE), "Snap zone missing WS_EX_NOACTIVATE"
+    app.pill.snap_overlay.hide()
+
+    # Exercise recording/busy/inserted pill states & white popup menu with footer
     app.pill.set_recording("0:05", 0.65, is_long=False)
     app.root.update()
     app.pill.set_recording("1:12", 0.80, is_long=True)
@@ -196,21 +212,27 @@ def test_ui_and_pill() -> None:
     app.root.update()
     app.pill.menu.close()
 
+    # Exercise all 3 sidebar pages + history entry render
+    app._append_history("Hello, મારું નામ દિગંત છે. કેમ છો?")
+    for page in ("home", "settings", "guide", "home"):
+        app._show_page(page)
+        app.root.update()
+
     # Soft hide vs hard quit
     app.minimize_to_pill()
     app.root.update()
     assert app.root.state() == "withdrawn"
     app.quit_app()
-    print("[PASS] UI, WS_EX_NOACTIVATE pill states, popup menu & clean shutdown")
+    print("[PASS] Warm-white DFlow UI, 3 snap zones, WS_EX_NOACTIVATE, popup menu & clean shutdown")
 
 
 def main() -> int:
     test_hotkeys()
-    test_audio_chunker()
+    test_audio_and_autodetect()
     test_clipboard_unicode()
     test_punctuation_and_long_chunks()
-    test_ui_and_pill()
-    print("\nAll BookWrite Voice offline smoke tests passed!")
+    test_ui_pill_and_snap_zones()
+    print("\nAll DFlow offline smoke tests passed!")
     return 0
 
 

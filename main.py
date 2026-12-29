@@ -4,7 +4,7 @@ import ctypes
 import sys
 
 # Enforce strict offline & zero-telemetry BEFORE importing any model/hub package.
-from app.config import enforce_offline_env
+from app.config import APP_NAME, enforce_offline_env
 
 enforce_offline_env()
 
@@ -21,7 +21,7 @@ def _enable_dpi_awareness() -> None:
 
 def _acquire_single_instance_mutex():
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    handle = kernel32.CreateMutexW(None, False, "Local\\BookWriteVoiceOfflineMutex")
+    handle = kernel32.CreateMutexW(None, False, "Local\\DFlowOfflineMutex")
     if not handle:
         return None, True
     if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
@@ -31,37 +31,40 @@ def _acquire_single_instance_mutex():
 
 def _run_self_test() -> int:
     """Headless offline self-test used to verify frozen builds (no GUI loop, no internet)."""
-    import ctypes
     from pathlib import Path
+
     import numpy as np
 
-    from app.config import MODELS_DIR, SHRUTI_DIR, SRAVAANI_DIR, PUNCT_DIR
+    from app.audio import resolve_effective_mic
+    from app.config import MODELS_DIR, PUNCT_DIR, SHRUTI_DIR, SRAVAANI_DIR
     from app.engines import ShrutiEngine, SraVaaniEngine
     from app.paste import GWL_EXSTYLE, WS_EX_NOACTIVATE, get_window_hwnd
     from app.punctuate import OfflinePunctuator
-    from app.ui import BookWriteApp
+    from app.ui import DFlowApp
 
-    out_lines: list[str] = []
-    out_lines.append(f"MODELS_DIR={MODELS_DIR}")
-    out_lines.append(f"SRAVAANI_EXISTS={SRAVAANI_DIR.exists()}")
-    out_lines.append(f"SHRUTI_EXISTS={SHRUTI_DIR.exists()}")
-    out_lines.append(f"PUNCT_EXISTS={PUNCT_DIR.exists()}")
+    out_lines: list[str] = [
+        f"APP_NAME={APP_NAME}",
+        f"MODELS_DIR={MODELS_DIR}",
+        f"SRAVAANI_EXISTS={SRAVAANI_DIR.exists()}",
+        f"SHRUTI_EXISTS={SHRUTI_DIR.exists()}",
+        f"PUNCT_EXISTS={PUNCT_DIR.exists()}",
+    ]
 
-    # 1. Verify ShrutiEngine offline via bundled libcactus.dll
+    _, mic_label, is_auto = resolve_effective_mic(None, None)
+    out_lines.append(f"MIC_AUTO={is_auto}:{mic_label}")
+
     s = ShrutiEngine()
     s.load()
     _ = s.transcribe(np.zeros(16000, dtype=np.float32))
     s.close()
     out_lines.append("SHRUTI_FROZEN_OK")
 
-    # 2. Verify SraVaaniEngine offline via sherpa-onnx
     v = SraVaaniEngine(num_threads=2)
     v.load()
     _ = v.transcribe(np.zeros(16000, dtype=np.float32))
     v.close()
     out_lines.append("SRAVAANI_FROZEN_OK")
 
-    # 3. Verify OfflinePunctuator offline via onnxruntime + tokenizers
     p = OfflinePunctuator(num_threads=2)
     p.load()
     res = p.punctuate("તો તમે શું કરો છો હું મજા કરું છું hello what are you doing")
@@ -69,8 +72,7 @@ def _run_self_test() -> int:
     p.close()
     out_lines.append(f"PUNCT_FROZEN_OK={res}")
 
-    # 4. Verify GUI + WS_EX_NOACTIVATE pill construction and clean quit
-    app = BookWriteApp()
+    app = DFlowApp()
     app.root.update()
     hwnd = get_window_hwnd(app.pill.win)
     noact = bool(ctypes.WinDLL("user32").GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE)
@@ -79,7 +81,6 @@ def _run_self_test() -> int:
     out_lines.append("UI_FROZEN_OK")
 
     report = "\n".join(out_lines)
-    # Write report only if explicitly passed --report=<path> (never logs user speech!)
     for arg in sys.argv[1:]:
         if arg.startswith("--report="):
             Path(arg.split("=", 1)[1]).write_text(report, encoding="utf-8")
@@ -96,17 +97,17 @@ def main() -> int:
         try:
             ctypes.windll.user32.MessageBoxW(
                 None,
-                "BookWrite Voice is already running.\nLook for the floating pill or system tray icon.",
-                "BookWrite Voice",
+                f"{APP_NAME} is already running.\nLook for the floating mic pill or system tray icon.",
+                APP_NAME,
                 0x40,
             )
         except Exception:
             pass
         return 0
 
-    from app.ui import BookWriteApp
+    from app.ui import DFlowApp
 
-    app = BookWriteApp()
+    app = DFlowApp()
     app.run()
     return 0
 

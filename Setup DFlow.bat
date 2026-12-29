@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo ============================================================
-echo   BookWrite Voice - One-Time Offline Setup (Windows)
+echo   DFlow - One-Time Offline Setup (Windows)
 echo ============================================================
 echo.
 
@@ -61,6 +61,6 @@ if errorlevel 1 (
 echo.
 echo ============================================================
 echo   Setup complete! You can now disconnect the internet and
-echo   double-click "Start BookWrite Voice.bat" anytime.
+echo   double-click "Start DFlow.bat" anytime.
 echo ============================================================
 pause

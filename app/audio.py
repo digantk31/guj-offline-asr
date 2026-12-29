@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import threading
 import time
 from typing import Callable
@@ -9,37 +10,157 @@ import sounddevice as sd
 
 SAMPLE_RATE = 16000
 
+_SKIP_NAMES = (
+    "microsoft sound mapper",
+    "primary sound capture driver",
+    "stereo mix",
+    "pc speaker",
+    "wave mapper",
+    "what u hear",
+)
+
+# Keywords indicating an external wired / USB / Bluetooth headset or dedicated mic
+_EXTERNAL_MIC_KEYWORDS = (
+    "headset",
+    "hands-free",
+    "bluetooth",
+    "airpods",
+    "earbuds",
+    "buds",
+    "earphone",
+    "headphone",
+    "wireless",
+    "usb",
+    "jabra",
+    "sony",
+    "bose",
+    "sennheiser",
+    "boat",
+    "oneplus",
+    "realme",
+    "boult",
+    "noise",
+    "logitech",
+    "hyperx",
+    "razer",
+    "fifine",
+    "yeti",
+    "rode",
+    "shure",
+    "boya",
+    "maono",
+    "condenser",
+    "lavalier",
+    "boom",
+)
+
+
+def _clean_mic_name(raw_name: str) -> str:
+    name = re.sub(r"\s+", " ", str(raw_name)).strip()
+    return name
+
 
 def list_input_devices() -> list[tuple[int, str]]:
-    """Return (device_index, display_name) for available input microphones."""
-    result: list[tuple[int, str]] = []
+    """Return deduplicated (device_index, friendly_name) for real microphones.
+
+    Prefers MME/WASAPI entries (skipping mappers, Stereo Mix, and duplicate host APIs).
+    """
+    best_by_name: dict[str, tuple[int, int, str]] = {}
+    api_priority = {"MME": 1, "Windows WASAPI": 2, "Windows DirectSound": 3}
     try:
         devices = sd.query_devices()
-        default_in = None
-        try:
-            default_in = sd.default.device[0]
-        except Exception:
-            pass
         hostapis = sd.query_hostapis()
-        seen_names: set[str] = set()
         for idx, dev in enumerate(devices):
             if dev.get("max_input_channels", 0) <= 0:
                 continue
             api_idx = dev.get("hostapi", 0)
             api_name = hostapis[api_idx]["name"] if api_idx < len(hostapis) else ""
-            if api_name and api_name not in ("MME", "Windows WASAPI", "Windows DirectSound"):
+            if api_name not in api_priority:
                 continue
-            raw_name = str(dev.get("name", f"Mic {idx}")).strip()
-            key = f"{raw_name.lower()}|{api_name}"
-            if key in seen_names:
+            raw_name = _clean_mic_name(dev.get("name", f"Microphone {idx}"))
+            low = raw_name.lower()
+            if any(skip in low for skip in _SKIP_NAMES):
                 continue
-            seen_names.add(key)
-            suffix = " (Default)" if idx == default_in else ""
-            tag = f" [{api_name.replace('Windows ', '')}]" if api_name else ""
-            result.append((idx, f"{raw_name}{tag}{suffix}"))
+            # Prefer MME (highest Windows compatibility across sample rates) then WASAPI
+            prio = api_priority[api_name]
+            prev = best_by_name.get(low)
+            if prev is None or prio < prev[0]:
+                best_by_name[low] = (prio, idx, raw_name)
     except Exception:
         pass
-    return result
+    return [(idx, name) for _, idx, name in best_by_name.values()]
+
+
+def _short_device_label(name: str) -> str:
+    """Shorten verbose names like 'Microphone (Realtek(R) Audio)' -> 'Realtek(R) Audio'."""
+    m = re.search(r"\((.+)\)$", name.strip())
+    if m:
+        return m.group(1).strip()
+    return name.strip()
+
+
+def resolve_auto_mic() -> tuple[int | None, str]:
+    """Automatically choose a connected Bluetooth/USB/wired headset, else system default."""
+    devices = list_input_devices()
+    external_matches: list[tuple[int, str]] = []
+    for idx, name in devices:
+        low = name.lower()
+        if any(kw in low for kw in _EXTERNAL_MIC_KEYWORDS):
+            # Prefer hands-free / headset mic over generic stereo/aux entries
+            external_matches.append((idx, name))
+
+    if external_matches:
+        # Prefer Bluetooth/Hands-Free/Headset/USB explicitly
+        external_matches.sort(
+            key=lambda pair: (
+                0 if any(k in pair[1].lower() for k in ("headset", "hands-free", "airpods", "buds", "usb")) else 1,
+                pair[0],
+            )
+        )
+        idx, name = external_matches[0]
+        return idx, name
+
+    # Fall back to Windows default input device
+    try:
+        def_idx = sd.default.device[0]
+        if def_idx is not None and int(def_idx) >= 0:
+            info = sd.query_devices(int(def_idx), "input")
+            raw_name = _clean_mic_name(info.get("name", "System Default"))
+            if not any(s in raw_name.lower() for s in _SKIP_NAMES):
+                return int(def_idx), raw_name
+    except Exception:
+        pass
+
+    if devices:
+        return devices[0]
+    return None, "System Default"
+
+
+def resolve_effective_mic(preferred_idx: int | None, preferred_name: str | None = None) -> tuple[int | None, str, bool]:
+    """Resolve the active microphone returning (device_index, display_name, is_auto).
+
+    When `preferred_idx` is None (Auto-detect), picks Bluetooth/USB/wired headset if
+    connected, else system default. If a manually chosen mic was unplugged, safely
+    falls back to Auto-detect.
+    """
+    if preferred_idx is None and not preferred_name:
+        idx, name = resolve_auto_mic()
+        return idx, f"Auto-detect ({_short_device_label(name)})", True
+
+    devices = list_input_devices()
+    if preferred_name:
+        target_low = preferred_name.strip().lower()
+        for idx, name in devices:
+            if name.lower() == target_low:
+                return idx, name, False
+    if preferred_idx is not None:
+        for idx, name in devices:
+            if idx == preferred_idx:
+                return idx, name, False
+
+    # Manually selected mic unplugged -> seamlessly fall back to Auto-detect
+    idx, name = resolve_auto_mic()
+    return idx, f"Auto-detect ({_short_device_label(name)})", True
 
 
 class AudioRecorder:
@@ -140,11 +261,7 @@ class AudioRecorder:
         silence_rms: float = 0.012,
         live_mode: bool = False,
     ) -> np.ndarray | None:
-        """Pop a speech segment when a natural pause occurs (or at hard_sec max).
-
-        Used during long sessions so earlier sentences transcribe in the background
-        while the writer keeps speaking.
-        """
+        """Pop a speech segment when a natural pause occurs (or at hard_sec max)."""
         eff_soft = 2.0 if live_mode else soft_sec
         eff_pause = 0.9 if live_mode else pause_sec
         min_samples = int(eff_soft * SAMPLE_RATE)
@@ -156,16 +273,13 @@ class AudioRecorder:
             if not self._recording or buf.size < min_samples:
                 return None
 
-            # Check trailing silence for a clean natural boundary
             if buf.size >= pause_samples:
                 tail = buf[-pause_samples:]
                 tail_rms = float(np.sqrt(np.mean(np.square(tail))))
                 if tail_rms < silence_rms:
-                    # Wait until there's actual speech before the pause (skip pure silence)
                     head = buf[:-pause_samples]
                     head_rms = float(np.sqrt(np.mean(np.square(head)))) if head.size else 0.0
                     if head_rms < silence_rms * 0.7:
-                        # Drop pure leading silence to save ASR calls & RAM
                         self._buffer = tail[-int(0.15 * SAMPLE_RATE) :].copy()
                         return None
                     cut = buf.size - pause_samples // 2
@@ -173,7 +287,6 @@ class AudioRecorder:
                     self._buffer = buf[cut:].copy()
                     return chunk
 
-            # Continuous non-stop speech past hard_sec -> cut at lowest-energy 50ms window
             if buf.size >= hard_samples:
                 win = int(0.05 * SAMPLE_RATE)
                 search_start = int(max(eff_soft, hard_sec * 0.55) * SAMPLE_RATE)

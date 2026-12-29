@@ -10,7 +10,7 @@ Set-Location $Root
 
 $Py = Join-Path $Root ".venv\Scripts\python.exe"
 if (-not (Test-Path $Py)) {
-    throw "Project venv not found at $Py. Run 'Setup BookWrite Voice.bat' first."
+    throw "Project venv not found at $Py. Run 'Setup DFlow.bat' first."
 }
 
 $IsccCandidates = @(
@@ -40,19 +40,18 @@ Copy-Item -Force $CactusDll (Join-Path $CactusDstDir "libcactus.dll")
 Write-Host "  Staged libcactus.dll from $CactusDll"
 
 Write-Host "=== [3/5] Building frozen executable with PyInstaller ===" -ForegroundColor Cyan
-Remove-Item -Recurse -Force (Join-Path $Root "build"), (Join-Path $Root "dist\BookWriteVoice") -ErrorAction SilentlyContinue
-& $Py -m PyInstaller --noconfirm --clean "$PSScriptRoot\BookWriteVoice.spec"
+Remove-Item -Recurse -Force (Join-Path $Root "build"), (Join-Path $Root "dist\DFlow"), (Join-Path $Root "dist\BookWriteVoice") -ErrorAction SilentlyContinue
+& $Py -m PyInstaller --noconfirm --clean "$PSScriptRoot\DFlow.spec"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$ExePath = Join-Path $Root "dist\BookWriteVoice\BookWriteVoice.exe"
+$ExePath = Join-Path $Root "dist\DFlow\DFlow.exe"
 if (-not (Test-Path $ExePath)) {
     throw "PyInstaller did not produce $ExePath"
 }
 
 if (-not $SkipSelfTest) {
     Write-Host "=== [4/5] Running strict offline self-test on frozen EXE ===" -ForegroundColor Cyan
-    # Temporarily link models\ into dist\BookWriteVoice\models for the self-test without duplicating 800 MB
-    $DistModels = Join-Path $Root "dist\BookWriteVoice\models"
+    $DistModels = Join-Path $Root "dist\DFlow\models"
     $CreatedJunction = $false
     if (-not (Test-Path $DistModels)) {
         New-Item -ItemType Junction -Path $DistModels -Target (Join-Path $Root "models") | Out-Null
@@ -89,11 +88,12 @@ if (-not $SkipSelfTest) {
 
 Write-Host "=== [5/5] Compiling Inno Setup installer ===" -ForegroundColor Cyan
 $IncludeModels = if ($Slim) { "0" } else { "1" }
-& $Iscc "/DAppVersion=$Version" "/DINCLUDE_MODELS=$IncludeModels" "$PSScriptRoot\BookWriteVoice.iss"
+Remove-Item -Force (Join-Path $PSScriptRoot "output\BookWriteVoice-Setup-*.exe") -ErrorAction SilentlyContinue
+& $Iscc "/DAppVersion=$Version" "/DINCLUDE_MODELS=$IncludeModels" "$PSScriptRoot\DFlow.iss"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $Suffix = if ($Slim) { "-Slim" } else { "-Offline" }
-$OutFile = Join-Path $PSScriptRoot "output\BookWriteVoice-Setup-$Version$Suffix.exe"
+$OutFile = Join-Path $PSScriptRoot "output\DFlow-Setup-$Version$Suffix.exe"
 $SizeMB = [math]::Round((Get-Item $OutFile).Length / 1MB, 1)
 Write-Host ""
 Write-Host "SUCCESS! Built installer:" -ForegroundColor Green

@@ -91,21 +91,20 @@ def _allowed_tokens(spec: str) -> set[str]:
 
 
 class GlobalHotkeyManager:
-    """Menu-bar-safe, clash-free Windows global hotkey manager.
+    """Zero-conflict Windows global hotkey manager.
 
     Hybrid mode (default with `lctrl+lshift`):
       • Hold Left Ctrl + Left Shift           -> short dictation (release to transcribe & paste)
-      • Left Ctrl + Left Shift + X            -> starts / toggles Long Session (hands-free lock)
-      • Double-tap Left Ctrl + Left Shift     -> also starts Long Session
+      • Double-tap Left Ctrl + Left Shift     -> starts Long Session (hands-free lock)
+      • Tap Left Ctrl + Left Shift (in long)  -> finishes Long Session
       • Esc (while recording)                 -> cancels without pasting
-      • Left Ctrl + Left Shift + <other key>  -> ignored cleanly (140ms hold debounce keeps
-                                                 Ctrl+Shift+V/T/N/S/Z/Space/Arrows untouched!)
+      • Left Ctrl + Left Shift + <any key>    -> ignored cleanly (140ms hold debounce keeps
+                                                 Ctrl+Shift+X/V/T/N/S/Z/Space/Arrows untouched!)
     """
 
     HOLD_DEBOUNCE_SEC = 0.14
     DOUBLE_TAP_MAX_HOLD = 0.36
     DOUBLE_TAP_WINDOW = 0.50
-    LONG_EXTRA_KEY = "x"
 
     def __init__(
         self,
@@ -246,21 +245,8 @@ class GlobalHotkeyManager:
                 base_held = self._spec_satisfied(self._pressed, self._hotkey_spec)
                 allowed_norm = _allowed_tokens(self._hotkey_spec)
 
-                # Explicit Long Session chord: L-Ctrl + L-Shift + X (unused in Word, Notepad & Claude!)
-                if base_held and norm == self.LONG_EXTRA_KEY and self._pressed.issubset(allowed_norm | {self.LONG_EXTRA_KEY}):
-                    if (now - self._last_toggle) > 0.35:
-                        self._cancel_debounce_locked()
-                        self._pending_short = False
-                        self._last_toggle = now
-                        self._chord_consumed = True
-                        self._last_quick_tap_at = 0.0
-                        if self._short_active or long_now:
-                            self._short_active = False
-                            action = self._on_long_start if not long_now else self._on_long_toggle
-                        else:
-                            action = self._on_long_toggle
-                # Any other 3rd key (V, T, N, S, Z, Space, Arrows, etc.) cancels silently!
-                elif (self._short_active or self._pending_short) and norm not in allowed_norm:
+                # Any 3rd key (X, V, T, N, S, Z, Space, Arrows, etc.) cancels silently!
+                if (self._short_active or self._pending_short) and norm not in allowed_norm:
                     was_active = self._short_active
                     self._cancel_debounce_locked()
                     self._pending_short = False
@@ -277,14 +263,14 @@ class GlobalHotkeyManager:
                             self._last_quick_tap_at = 0.0
                             action = self._on_long_toggle
                     elif not self._short_active and not self._pending_short:
-                        # Quick double-tap also locks into Long Session
+                        # Quick double-tap locks into Long Session (zero short flicker!)
                         if self._last_quick_tap_at and (now - self._last_quick_tap_at) <= self.DOUBLE_TAP_WINDOW:
                             self._last_quick_tap_at = 0.0
                             self._chord_consumed = True
                             self._last_toggle = now
                             action = self._on_long_start
                         else:
-                            # Wait 140ms before starting mic so Ctrl+Shift+V/T/Arrow never flash the pill!
+                            # Wait 140ms before starting mic so Ctrl+Shift+X/V/T/Arrow never flash the pill!
                             self._press_started_at = now
                             self._start_debounce_locked()
             elif self._mode == "push_to_talk":
@@ -324,7 +310,7 @@ class GlobalHotkeyManager:
                 now = self._now()
                 if self._mode == "hybrid":
                     if self._pending_short:
-                        # Released before 140ms -> quick tap for double-tap detection; mic never even opened!
+                        # Released before 140ms -> quick tap for double-tap detection; mic never opened!
                         self._cancel_debounce_locked()
                         self._pending_short = False
                         self._last_quick_tap_at = now

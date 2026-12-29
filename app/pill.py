@@ -50,71 +50,109 @@ def _composite_for_key(rgba: Image.Image) -> ImageTk.PhotoImage:
     return ImageTk.PhotoImage(base.convert("RGB"))
 
 
-def _make_vertical_idle_image(
+def _draw_mic_glyph(d: ImageDraw.ImageDraw, cx: int, cy: int, scale: int, color: str = "#FFFFFF") -> None:
+    d.rounded_rectangle(
+        (cx - 4 * scale, cy - 10 * scale, cx + 4 * scale, cy + 1 * scale),
+        radius=4 * scale,
+        fill=color,
+    )
+    d.arc(
+        (cx - 7 * scale, cy - 5 * scale, cx + 7 * scale, cy + 6 * scale),
+        start=0,
+        end=180,
+        fill=color,
+        width=2 * scale,
+    )
+    d.line((cx, cy + 6 * scale, cx, cy + 10 * scale), fill=color, width=2 * scale)
+    d.line((cx - 4 * scale, cy + 10 * scale, cx + 4 * scale, cy + 10 * scale), fill=color, width=2 * scale)
+
+
+def _make_idle_pill_image(
+    dock: str,
     hovered_mic: bool,
     hovered_menu: bool,
     dot_color: str,
     scale: int = 4,
 ) -> ImageTk.PhotoImage:
-    W, H = 56, 108
+    """Render sleek single mic capsule + subtle '⋯' menu tab (zero Notetaker clutter)."""
+    if dock == "bottom":
+        W, H = 88, 48
+        img = Image.new("RGBA", (W * scale, H * scale), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+
+        # Left horizontal mic capsule
+        mic_bg = "#27272A" if hovered_mic else "#18181B"
+        mic_bd = "#71717A" if hovered_mic else "#3F3F46"
+        d.rounded_rectangle((3 * scale, 4 * scale, 57 * scale, 44 * scale), radius=20 * scale, fill=mic_bd)
+        d.rounded_rectangle((4 * scale, 5 * scale, 56 * scale, 43 * scale), radius=19 * scale, fill=mic_bg)
+        _draw_mic_glyph(d, 30 * scale, 24 * scale, scale)
+
+        # Tiny status dot on upper-right rim of mic capsule
+        dx, dy = 50 * scale, 10 * scale
+        d.ellipse((dx - 5 * scale, dy - 5 * scale, dx + 5 * scale, dy + 5 * scale), fill="#18181B")
+        d.ellipse((dx - 4 * scale, dy - 4 * scale, dx + 4 * scale, dy + 4 * scale), fill=dot_color)
+
+        # Subtle slim vertical '⋮' menu tab
+        mb_bg = "#3F3F46" if hovered_menu else "#27272A"
+        mb_bd = "#71717A" if hovered_menu else "#3F3F46"
+        d.rounded_rectangle((62 * scale, 9 * scale, 84 * scale, 39 * scale), radius=11 * scale, fill=mb_bd)
+        d.rounded_rectangle((63 * scale, 10 * scale, 83 * scale, 38 * scale), radius=10 * scale, fill=mb_bg)
+        dot_col = "#FFFFFF" if hovered_menu else "#D4D4D8"
+        for off in (-6, 0, 6):
+            cy = (24 + off) * scale
+            d.ellipse((73 * scale - 2 * scale, cy - 2 * scale, 73 * scale + 2 * scale, cy + 2 * scale), fill=dot_col)
+
+        return _composite_for_key(img.resize((W, H), Image.LANCZOS))
+
+    # Left / Right vertical dock
+    W, H = 48, 88
     img = Image.new("RGBA", (W * scale, H * scale), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    # Top mic pill
-    mx0, my0, mx1, my1 = 7 * scale, 4 * scale, 49 * scale, 62 * scale
-    mic_bg = "#4A4D52" if hovered_mic else "#393B3F"
-    mic_bd = "#6E7278" if hovered_mic else "#585B60"
-    d.rounded_rectangle((mx0, my0, mx1, my1), radius=21 * scale, fill=mic_bd)
-    d.rounded_rectangle((mx0 + scale, my0 + scale, mx1 - scale, my1 - scale), radius=20 * scale, fill=mic_bg)
+    mic_bg = "#27272A" if hovered_mic else "#18181B"
+    mic_bd = "#71717A" if hovered_mic else "#3F3F46"
+    d.rounded_rectangle((4 * scale, 3 * scale, 44 * scale, 57 * scale), radius=20 * scale, fill=mic_bd)
+    d.rounded_rectangle((5 * scale, 4 * scale, 43 * scale, 56 * scale), radius=19 * scale, fill=mic_bg)
+    _draw_mic_glyph(d, 24 * scale, 30 * scale, scale)
 
-    cx, cy = 28 * scale, 31 * scale
-    d.rounded_rectangle((cx - 4 * scale, cy - 11 * scale, cx + 4 * scale, cy + 1 * scale), radius=4 * scale, fill="#F5F6F8")
-    d.arc((cx - 7 * scale, cy - 6 * scale, cx + 7 * scale, cy + 6 * scale), start=0, end=180, fill="#F5F6F8", width=2 * scale)
-    d.line((cx, cy + 6 * scale, cx, cy + 10 * scale), fill="#F5F6F8", width=2 * scale)
-    d.line((cx - 4 * scale, cy + 10 * scale, cx + 4 * scale, cy + 10 * scale), fill="#F5F6F8", width=2 * scale)
+    # Tiny status dot on upper-right rim of mic capsule
+    dx, dy = 38 * scale, 10 * scale
+    d.ellipse((dx - 5 * scale, dy - 5 * scale, dx + 5 * scale, dy + 5 * scale), fill="#18181B")
+    d.ellipse((dx - 4 * scale, dy - 4 * scale, dx + 4 * scale, dy + 4 * scale), fill=dot_color)
 
-    # Bottom menu circle button
-    bx0, by0, bx1, by1 = 8 * scale, 65 * scale, 48 * scale, 105 * scale
-    bt_bg = "#4A4D52" if hovered_menu else "#393B3F"
-    bt_bd = "#6E7278" if hovered_menu else "#585B60"
-    d.ellipse((bx0, by0, bx1, by1), fill=bt_bd)
-    d.ellipse((bx0 + scale, by0 + scale, bx1 - scale, by1 - scale), fill=bt_bg)
-
-    rcx, rcy = 28 * scale, 85 * scale
-    d.ellipse((rcx - 9 * scale, rcy - 9 * scale, rcx + 9 * scale, rcy + 9 * scale), outline="#F5F6F8", width=2 * scale)
-    d.ellipse((rcx - 4 * scale, rcy - 4 * scale, rcx + 4 * scale, rcy + 4 * scale), fill="#F5F6F8")
-
-    # Status dot on upper-right rim
-    dx, dy = 41 * scale, 69 * scale
-    d.ellipse((dx - 6 * scale, dy - 6 * scale, dx + 6 * scale, dy + 6 * scale), fill="#26282C")
-    d.ellipse((dx - 5 * scale, dy - 5 * scale, dx + 5 * scale, dy + 5 * scale), fill=dot_color)
+    # Subtle slim horizontal '⋯' menu tab underneath
+    mb_bg = "#3F3F46" if hovered_menu else "#27272A"
+    mb_bd = "#71717A" if hovered_menu else "#3F3F46"
+    d.rounded_rectangle((9 * scale, 62 * scale, 39 * scale, 84 * scale), radius=11 * scale, fill=mb_bd)
+    d.rounded_rectangle((10 * scale, 63 * scale, 38 * scale, 83 * scale), radius=10 * scale, fill=mb_bg)
+    dot_col = "#FFFFFF" if hovered_menu else "#D4D4D8"
+    for off in (-6, 0, 6):
+        cx = (24 + off) * scale
+        d.ellipse((cx - 2 * scale, 73 * scale - 2 * scale, cx + 2 * scale, 73 * scale + 2 * scale), fill=dot_col)
 
     return _composite_for_key(img.resize((W, H), Image.LANCZOS))
 
 
 def _make_long_capsule_bg(width: int, height: int, scale: int = 4) -> ImageTk.PhotoImage:
-    """Dark rounded capsule with Cancel (X) circle on left and mint Done pill on right."""
     w, h = width * scale, height * scale
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     r = h // 2
-    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill="#384152")
-    d.rounded_rectangle((scale, scale, w - 1 - scale, h - 1 - scale), radius=r - scale, fill="#14161B")
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill="#3F3F46")
+    d.rounded_rectangle((scale, scale, w - 1 - scale, h - 1 - scale), radius=r - scale, fill="#18181B")
 
-    # Left Cancel circle (x=8..36, centered)
     cx0, cy0, cx1, cy1 = 9 * scale, 10 * scale, 37 * scale, 38 * scale
-    d.ellipse((cx0, cy0, cx1, cy1), fill="#272C35")
-    d.line((19 * scale, 20 * scale, 27 * scale, 28 * scale), fill="#D1D5DB", width=int(1.9 * scale))
-    d.line((27 * scale, 20 * scale, 19 * scale, 28 * scale), fill="#D1D5DB", width=int(1.9 * scale))
+    d.ellipse((cx0, cy0, cx1, cy1), fill="#27272A")
+    d.line((19 * scale, 20 * scale, 27 * scale, 28 * scale), fill="#E4E4E7", width=int(1.9 * scale))
+    d.line((27 * scale, 20 * scale, 19 * scale, 28 * scale), fill="#E4E4E7", width=int(1.9 * scale))
 
-    # Right mint Done pill (x=180..240)
     dx0, dy0, dx1, dy1 = 180 * scale, 9 * scale, (width - 9) * scale, (height - 9) * scale
     d.rounded_rectangle((dx0, dy0, dx1, dy1), radius=15 * scale, fill="#10B981")
 
     return _composite_for_key(img.resize((width, height), Image.LANCZOS))
 
 
-def _make_menu_icon(kind: str, color: str = "#1F2937", size: int = 18, scale: int = 4) -> ImageTk.PhotoImage:
+def _make_menu_icon(kind: str, color: str = "#18181B", size: int = 18, scale: int = 4) -> ImageTk.PhotoImage:
     s = size * scale
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -129,11 +167,16 @@ def _make_menu_icon(kind: str, color: str = "#1F2937", size: int = 18, scale: in
         cx, cy = 9 * scale, 9 * scale
         for i in range(8):
             ang = i * math.pi / 4
-            x0 = cx + math.cos(ang) * 5.0 * scale
-            y0 = cy + math.sin(ang) * 5.0 * scale
-            x1 = cx + math.cos(ang) * 7.2 * scale
-            y1 = cy + math.sin(ang) * 7.2 * scale
-            d.line((x0, y0, x1, y1), fill=color, width=int(2.4 * scale))
+            d.line(
+                (
+                    cx + math.cos(ang) * 5.0 * scale,
+                    cy + math.sin(ang) * 5.0 * scale,
+                    cx + math.cos(ang) * 7.2 * scale,
+                    cy + math.sin(ang) * 7.2 * scale,
+                ),
+                fill=color,
+                width=int(2.4 * scale),
+            )
         d.ellipse((4.2 * scale, 4.2 * scale, 13.8 * scale, 13.8 * scale), fill="#FFFFFF", outline=color, width=w)
         d.ellipse((6.8 * scale, 6.8 * scale, 11.2 * scale, 11.2 * scale), outline=color, width=w)
     elif kind == "mic":
@@ -143,20 +186,39 @@ def _make_menu_icon(kind: str, color: str = "#1F2937", size: int = 18, scale: in
         d.line((6.2 * scale, 16 * scale, 11.8 * scale, 16 * scale), fill=color, width=w)
     elif kind == "engine":
         d.polygon(
-            [(9 * scale, 2 * scale), (11 * scale, 7 * scale), (16 * scale, 9 * scale),
-             (11 * scale, 11 * scale), (9 * scale, 16 * scale), (7 * scale, 11 * scale),
-             (2 * scale, 9 * scale), (7 * scale, 7 * scale)],
+            [
+                (9 * scale, 2 * scale),
+                (11 * scale, 7 * scale),
+                (16 * scale, 9 * scale),
+                (11 * scale, 11 * scale),
+                (9 * scale, 16 * scale),
+                (7 * scale, 11 * scale),
+                (2 * scale, 9 * scale),
+                (7 * scale, 7 * scale),
+            ],
             outline=color,
             width=w,
         )
     elif kind == "history":
         d.rounded_rectangle((3.5 * scale, 3 * scale, 14.5 * scale, 16 * scale), radius=2 * scale, outline=color, width=w)
-        d.rounded_rectangle((6.5 * scale, 1.5 * scale, 11.5 * scale, 4.5 * scale), radius=1 * scale, fill="#FFFFFF", outline=color, width=w)
+        d.rounded_rectangle(
+            (6.5 * scale, 1.5 * scale, 11.5 * scale, 4.5 * scale),
+            radius=1 * scale,
+            fill="#FFFFFF",
+            outline=color,
+            width=w,
+        )
         d.line((6 * scale, 8 * scale, 12 * scale, 8 * scale), fill=color, width=w)
         d.line((6 * scale, 11.5 * scale, 10.5 * scale, 11.5 * scale), fill=color, width=w)
     elif kind == "paste":
         d.rounded_rectangle((3 * scale, 3 * scale, 12.5 * scale, 15.5 * scale), radius=2 * scale, outline=color, width=w)
-        d.rounded_rectangle((6 * scale, 1.5 * scale, 10 * scale, 4.2 * scale), radius=1 * scale, fill="#FFFFFF", outline=color, width=w)
+        d.rounded_rectangle(
+            (6 * scale, 1.5 * scale, 10 * scale, 4.2 * scale),
+            radius=1 * scale,
+            fill="#FFFFFF",
+            outline=color,
+            width=w,
+        )
         d.line((8.5 * scale, 10 * scale, 16 * scale, 10 * scale), fill=color, width=w)
         d.line((13 * scale, 7.2 * scale, 16 * scale, 10 * scale, 13 * scale, 12.8 * scale), fill=color, width=w)
     elif kind == "quit":
@@ -171,12 +233,114 @@ def _make_menu_icon(kind: str, color: str = "#1F2937", size: int = 18, scale: in
 
 
 def _make_active_capsule_bg(width: int, height: int, border_hex: str) -> ImageTk.PhotoImage:
-    rgba = _rounded_card_photo(width, height, height // 2, "#14161B", border_hex, border_width=1, scale=4)
+    rgba = _rounded_card_photo(width, height, height // 2, "#18181B", border_hex, border_width=1, scale=4)
     return _composite_for_key(rgba)
 
 
+class SnapZonesOverlay:
+    """3 translucent magnetic dock zones (Left, Right, Bottom) shown while dragging the pill."""
+
+    def __init__(self, master: tk.Tk) -> None:
+        self.master = master
+        self._zones: dict[str, tk.Toplevel] = {}
+        self._canvases: dict[str, tk.Canvas] = {}
+        self._imgs: dict[tuple[str, bool], ImageTk.PhotoImage] = {}
+        self._active_zone: str | None = None
+        self._visible = False
+
+        for name in ("left", "right", "bottom"):
+            win = tk.Toplevel(master)
+            win.withdraw()
+            win.overrideredirect(True)
+            win.attributes("-topmost", True)
+            win.configure(bg=KEY_COLOR)
+            try:
+                win.wm_attributes("-transparentcolor", KEY_COLOR)
+                win.attributes("-alpha", 0.48)
+            except Exception:
+                pass
+            c = tk.Canvas(win, bg=KEY_COLOR, highlightthickness=0, bd=0)
+            c.pack()
+            self._zones[name] = win
+            self._canvases[name] = c
+
+    def _zone_rect(self, name: str) -> tuple[int, int, int, int]:
+        sw = self.master.winfo_screenwidth()
+        sh = self.master.winfo_screenheight()
+        if name == "left":
+            w, h = 56, 98
+            return 16, (sh - h) // 2, w, h
+        if name == "right":
+            w, h = 56, 98
+            return sw - w - 16, (sh - h) // 2, w, h
+        # bottom center, neatly above Windows taskbar
+        w, h = 98, 56
+        return (sw - w) // 2, sh - h - 56, w, h
+
+    def _photo(self, name: str, highlighted: bool) -> ImageTk.PhotoImage:
+        key = (name, highlighted)
+        if key not in self._imgs:
+            _, _, w, h = self._zone_rect(name)
+            fill = "#10B981" if highlighted else "#A1A1AA"
+            border = "#FFFFFF" if highlighted else "#D4D4D8"
+            self._imgs[key] = _composite_for_key(_rounded_card_photo(w, h, min(w, h) // 2, fill, border, border_width=2, scale=4))
+        return self._imgs[key]
+
+    def nearest_dock(self, px: int, py: int) -> str:
+        best = "right"
+        best_dist = float("inf")
+        for name in ("left", "right", "bottom"):
+            x, y, w, h = self._zone_rect(name)
+            cx, cy = x + w / 2, y + h / 2
+            d = (px - cx) ** 2 + (py - cy) ** 2
+            if d < best_dist:
+                best_dist = d
+                best = name
+        return best
+
+    def show_and_highlight(self, px: int, py: int) -> str:
+        target = self.nearest_dock(px, py)
+        for name in ("left", "right", "bottom"):
+            win = self._zones[name]
+            c = self._canvases[name]
+            x, y, w, h = self._zone_rect(name)
+            is_hi = name == target
+            if not self._visible or self._active_zone != target:
+                c.configure(width=w, height=h)
+                c.delete("all")
+                c.create_image(0, 0, anchor="nw", image=self._photo(name, is_hi))
+                try:
+                    win.attributes("-alpha", 0.78 if is_hi else 0.42)
+                except Exception:
+                    pass
+            if not self._visible:
+                win.geometry(f"{w}x{h}+{x}+{y}")
+                win.deiconify()
+                win.lift()
+                make_window_noactivate(win)
+        self._visible = True
+        self._active_zone = target
+        return target
+
+    def hide(self) -> None:
+        if not self._visible:
+            return
+        self._visible = False
+        self._active_zone = None
+        for win in self._zones.values():
+            win.withdraw()
+
+    def close(self) -> None:
+        self.hide()
+        for win in self._zones.values():
+            try:
+                win.destroy()
+            except Exception:
+                pass
+
+
 class FloatingTooltip:
-    """Crisp black rounded hover tooltip showing short & long shortcuts."""
+    """Crisp dark rounded hover tooltip showing shortcuts."""
 
     def __init__(self, master: tk.Tk, ui_font: str) -> None:
         self.ui_font = ui_font
@@ -194,11 +358,10 @@ class FloatingTooltip:
         self.canvas.pack()
 
     def show_lines(self, lines: list[tuple[str, str]], anchor_x: int, anchor_y: int, side: str = "right") -> None:
-        """Each item in `lines` is (regular_prefix, bold_shortcut)."""
         longest = max(len(a) + len(b) for a, b in lines)
         est_w = max(168, int(longest * 7.6) + 34)
         h = 20 + len(lines) * 19
-        rgba = _rounded_card_photo(est_w, h, 14, "#0A0A0A", "#2C2F36", border_width=1, scale=4)
+        rgba = _rounded_card_photo(est_w, h, 14, "#18181B", "#3F3F46", border_width=1, scale=4)
         self._bg_img = _composite_for_key(rgba)
         self.canvas.configure(width=est_w, height=h)
         self.canvas.delete("all")
@@ -207,7 +370,7 @@ class FloatingTooltip:
         y0 = 19
         for i, (reg, bold) in enumerate(lines):
             cy = y0 + i * 19
-            t1 = self.canvas.create_text(0, cy, text=reg, anchor="w", fill="#D1D5DB", font=(self.ui_font, 9))
+            t1 = self.canvas.create_text(0, cy, text=reg, anchor="w", fill="#D4D4D8", font=(self.ui_font, 9))
             b1 = self.canvas.bbox(t1)
             w1 = (b1[2] - b1[0]) if b1 else 36
             t2 = self.canvas.create_text(0, cy, text=" " + bold, anchor="w", fill="#FFFFFF", font=(self.ui_font, 9, "bold"))
@@ -218,12 +381,17 @@ class FloatingTooltip:
             self.canvas.coords(t2, sx + w1, cy)
 
         sw = self.win.winfo_screenwidth()
-        x = anchor_x + 10 if side == "right" else anchor_x - est_w - 10
-        if x + est_w > sw - 8:
-            x = anchor_x - est_w - 10
-        if x < 8:
-            x = 8
-        y = max(8, anchor_y - h // 2)
+        sh = self.win.winfo_screenheight()
+        if side == "top":
+            x = max(8, min(anchor_x - est_w // 2, sw - est_w - 8))
+            y = max(8, anchor_y - h - 10)
+        elif side == "right":
+            x = min(sw - est_w - 8, anchor_x + 10)
+            y = max(8, min(anchor_y - h // 2, sh - h - 8))
+        else:
+            x = max(8, anchor_x - est_w - 10)
+            y = max(8, min(anchor_y - h // 2, sh - h - 8))
+
         self.win.geometry(f"{est_w}x{h}+{x}+{y}")
         self.win.deiconify()
         self.win.lift()
@@ -234,13 +402,14 @@ class FloatingTooltip:
 
 
 class WhitePopupMenu:
-    """Crisp white rounded context menu matching the Wispr-Flow popup menu."""
+    """Crisp white rounded context menu matching Wispr Flow (with submenu footer support)."""
 
     MENU_BG = "#FFFFFF"
-    HOVER_BG = "#F3F4F6"
-    BORDER = "#E5E7EB"
-    TEXT_DARK = "#111827"
-    TEXT_DISABLED = "#9CA3AF"
+    HOVER_BG = "#F4F4F5"
+    BORDER = "#E4E4E7"
+    TEXT_DARK = "#18181B"
+    TEXT_MUTED = "#71717A"
+    TEXT_DISABLED = "#A1A1AA"
 
     def __init__(self, master: tk.Tk, ui_font: str) -> None:
         self.master = master
@@ -254,7 +423,7 @@ class WhitePopupMenu:
         self._opened_at_pressed = False
         self._last_rects: list[tuple[int, int, int, int]] = []
 
-    def _icon(self, kind: str, color: str = "#1F2937") -> ImageTk.PhotoImage:
+    def _icon(self, kind: str, color: str = "#18181B") -> ImageTk.PhotoImage:
         key = f"{kind}:{color}"
         if key not in self._icons:
             self._icons[key] = _make_menu_icon(kind, color=color, size=18)
@@ -297,7 +466,9 @@ class WhitePopupMenu:
             win.wm_attributes("-transparentcolor", KEY_COLOR)
         except Exception:
             pass
-        bg_photo = _composite_for_key(_rounded_card_photo(width, height, 14, self.MENU_BG, self.BORDER, border_width=1, scale=4))
+        bg_photo = _composite_for_key(
+            _rounded_card_photo(width, height, 14, self.MENU_BG, self.BORDER, border_width=1, scale=4)
+        )
         canvas = tk.Canvas(win, width=width, height=height, bg=KEY_COLOR, highlightthickness=0, bd=0)
         canvas.pack()
         canvas.create_image(0, 0, anchor="nw", image=bg_photo)
@@ -307,7 +478,7 @@ class WhitePopupMenu:
 
     def show(self, anchor_x: int, anchor_y: int, anchor_side: str, items: list[dict]) -> None:
         self.close()
-        width = 244
+        width = 236
         row_h = 38
         total_h = 16
         for it in items:
@@ -319,16 +490,16 @@ class WhitePopupMenu:
 
         sw = self.master.winfo_screenwidth()
         sh = self.master.winfo_screenheight()
-        x = anchor_x + 10 if anchor_side == "right" else anchor_x - width - 10
-        if x + width > sw - 10:
-            x = anchor_x - width - 10
-        if x < 10:
-            x = 10
-        y = anchor_y - total_h + 44
-        if y + total_h > sh - 16:
-            y = sh - total_h - 16
-        if y < 12:
-            y = 12
+        if anchor_side == "top":
+            x = max(10, min(anchor_x - width // 2, sw - width - 10))
+            y = max(12, anchor_y - total_h - 10)
+        elif anchor_side == "right":
+            x = min(sw - width - 10, anchor_x + 10)
+            y = max(12, min(anchor_y - total_h + 44, sh - total_h - 16))
+        else:
+            x = max(10, anchor_x - width - 10)
+            y = max(12, min(anchor_y - total_h + 44, sh - total_h - 16))
+
         win.geometry(f"{width}x{total_h}+{x}+{y}")
         win.update_idletasks()
         make_window_noactivate(win)
@@ -356,7 +527,7 @@ class WhitePopupMenu:
 
             widgets = [row, icon_lbl, txt_lbl]
             if kind == "submenu":
-                chev = tk.Label(row, image=self._icon("chevron", "#6B7280"), bg=self.MENU_BG)
+                chev = tk.Label(row, image=self._icon("chevron", "#71717A"), bg=self.MENU_BG)
                 chev.pack(side="right", padx=(4, 8))
                 widgets.append(chev)
 
@@ -368,7 +539,13 @@ class WhitePopupMenu:
                         w.configure(bg=self.HOVER_BG)
                     if item_def.get("type") == "submenu":
                         ry = r_frame.winfo_rooty()
-                        self._show_submenu(item_def["options"], x, x + width, ry)
+                        self._show_submenu(
+                            item_def["options"],
+                            x,
+                            x + width,
+                            ry,
+                            footer=item_def.get("footer"),
+                        )
                     else:
                         self._close_sub()
 
@@ -381,7 +558,13 @@ class WhitePopupMenu:
                         return
                     if item_def.get("type") == "submenu":
                         ry = r_frame.winfo_rooty()
-                        self._show_submenu(item_def["options"], x, x + width, ry)
+                        self._show_submenu(
+                            item_def["options"],
+                            x,
+                            x + width,
+                            ry,
+                            footer=item_def.get("footer"),
+                        )
                         return
                     cb = item_def.get("callback")
                     self.close()
@@ -398,14 +581,22 @@ class WhitePopupMenu:
         self._opened_at_pressed = bool(_user32.GetAsyncKeyState(VK_LBUTTON) & 0x8000)
         self._poll_outside_click()
 
-    def _show_submenu(self, options: list[tuple[str, bool, Callable]], parent_left: int, parent_right: int, row_y: int) -> None:
+    def _show_submenu(
+        self,
+        options: list[tuple[str, bool, Callable]],
+        parent_left: int,
+        parent_right: int,
+        row_y: int,
+        footer: str | None = None,
+    ) -> None:
         self._close_sub()
-        if not options:
+        if not options and not footer:
             return
-        max_len = max(len(lbl) for lbl, _, _ in options)
-        width = min(380, max(230, int(max_len * 7.2) + 56))
+        max_len = max([len(lbl) for lbl, _, _ in options] + ([len(ln) for ln in footer.splitlines()] if footer else [16]))
+        width = min(350, max(230, int(max_len * 7.2) + 48))
         row_h = 34
-        height = 16 + row_h * len(options)
+        footer_h = (10 + 18 * len(footer.splitlines()) + 8) if footer else 0
+        height = 16 + row_h * len(options) + footer_h
 
         sub, inner, sub_bg = self._make_shell(width, height)
         self.sub_win = sub
@@ -426,7 +617,7 @@ class WhitePopupMenu:
             self._last_rects = [self._last_rects[0], (x, y, x + width, y + height)]
 
         for label, checked, cb in options:
-            short_lbl = label if len(label) <= 44 else label[:41] + "…"
+            short_lbl = label if len(label) <= 42 else label[:39] + "…"
             row = tk.Frame(inner, bg=self.MENU_BG, height=row_h, cursor="hand2")
             row.pack(fill="x")
             row.pack_propagate(False)
@@ -464,6 +655,20 @@ class WhitePopupMenu:
 
             _bind(ws, cb)
 
+        if footer:
+            tk.Frame(inner, bg=self.BORDER, height=1).pack(fill="x", padx=6, pady=(4, 6))
+            lines = footer.splitlines()
+            for idx, ln in enumerate(lines):
+                tk.Label(
+                    inner,
+                    text=ln if len(ln) <= 44 else ln[:41] + "…",
+                    bg=self.MENU_BG,
+                    fg=self.TEXT_MUTED if idx == 0 else self.TEXT_DARK,
+                    font=(self.ui_font, 8, "normal" if idx == 0 else "bold"),
+                    anchor="w",
+                    padx=10,
+                ).pack(fill="x")
+
     def _poll_outside_click(self) -> None:
         if self.win is None:
             return
@@ -481,9 +686,10 @@ class WhitePopupMenu:
 
 
 class WisprPill:
-    """Wispr-Flow-style non-activating vertical capsule + Short Hold & Long Session waveform pills."""
+    """Single clean non-activating mic capsule + 3 magnetic snap zones (Left / Right / Bottom)."""
 
-    IDLE_W, IDLE_H = 56, 108
+    IDLE_V_W, IDLE_V_H = 48, 88
+    IDLE_H_W, IDLE_H_H = 88, 48
     REC_W, REC_H = 166, 46
     LONG_W, LONG_H = 248, 48
     BUSY_W, BUSY_H = 136, 42
@@ -496,8 +702,9 @@ class WisprPill:
         on_done_recording: Callable[[], None],
         on_cancel_recording: Callable[[], None],
         on_build_menu_items: Callable[[], list[dict]],
-        on_moved: Callable[[int, int], None],
+        on_dock_changed: Callable[[str], None],
         get_tooltip_lines: Callable[[], list[tuple[str, str]]],
+        initial_dock: str = "right",
     ) -> None:
         self.master = master
         self.ui_font = ui_font
@@ -505,11 +712,12 @@ class WisprPill:
         self._on_done_recording = on_done_recording
         self._on_cancel_recording = on_cancel_recording
         self._on_build_menu_items = on_build_menu_items
-        self._on_moved = on_moved
+        self._on_dock_changed = on_dock_changed
         self._get_tooltip_lines = get_tooltip_lines
 
-        self._mode = "idle"  # idle | recording_short | recording_long | busy | inserted
-        self._dot_color = "#5EEAD4"
+        self._dock = initial_dock if initial_dock in ("left", "right", "bottom") else "right"
+        self._mode = "idle"
+        self._dot_color = "#94A3B8"
         self._hover_mic = False
         self._hover_menu = False
         self._drag_origin: tuple[int, int] | None = None
@@ -535,17 +743,10 @@ class WisprPill:
         except Exception:
             pass
 
-        self.canvas = tk.Canvas(
-            self.win,
-            width=self.IDLE_W,
-            height=self.IDLE_H,
-            bg=KEY_COLOR,
-            highlightthickness=0,
-            bd=0,
-            cursor="hand2",
-        )
+        self.canvas = tk.Canvas(self.win, bg=KEY_COLOR, highlightthickness=0, bd=0, cursor="hand2")
         self.canvas.pack()
 
+        self.snap_overlay = SnapZonesOverlay(master)
         self.tooltip = FloatingTooltip(master, ui_font)
         self.menu = WhitePopupMenu(master, ui_font)
 
@@ -556,37 +757,73 @@ class WisprPill:
         self.canvas.bind("<ButtonRelease-1>", self._on_release)
         self.canvas.bind("<Button-3>", lambda _e: self._open_menu())
 
+        self.snap_to_dock(self._dock, notify=False)
         self._render()
 
-    def place_initial(self, x: int | None, y: int | None) -> None:
-        sw = self.win.winfo_screenwidth()
-        sh = self.win.winfo_screenheight()
-        if x is None or y is None or x < 0 or y < 0 or x > sw - 40 or y > sh - 60:
-            x = sw - self.IDLE_W - 18
-            y = (sh - self.IDLE_H) // 2
-        self.win.geometry(f"{self.IDLE_W}x{self.IDLE_H}+{x}+{y}")
+    def _idle_size(self) -> tuple[int, int]:
+        if self._dock == "bottom":
+            return self.IDLE_H_W, self.IDLE_H_H
+        return self.IDLE_V_W, self.IDLE_V_H
+
+    def _dock_origin(self, dock: str, w: int, h: int) -> tuple[int, int]:
+        sw = self.master.winfo_screenwidth()
+        sh = self.master.winfo_screenheight()
+        if dock == "left":
+            return 16, max(16, (sh - h) // 2)
+        if dock == "bottom":
+            return max(16, (sw - w) // 2), max(16, sh - h - 56)
+        return max(16, sw - w - 16), max(16, (sh - h) // 2)
+
+    def snap_to_dock(self, dock: str, notify: bool = True) -> None:
+        if dock not in ("left", "right", "bottom"):
+            dock = "right"
+        changed = dock != self._dock
+        self._dock = dock
+        if self._mode == "idle":
+            w, h = self._idle_size()
+        elif self._mode == "recording_long":
+            w, h = self.LONG_W, self.LONG_H
+        elif self._mode == "recording_short":
+            w, h = self.REC_W, self.REC_H
+        else:
+            w, h = self.BUSY_W, self.BUSY_H
+        x, y = self._dock_origin(dock, w, h)
+        self.canvas.configure(width=w, height=h)
+        self.win.geometry(f"{w}x{h}+{x}+{y}")
         self.win.update_idletasks()
         make_window_noactivate(self.win)
+        self._render()
+        if notify and changed:
+            self._on_dock_changed(dock)
 
-    def _screen_side(self) -> str:
-        sw = self.win.winfo_screenwidth()
-        cx = self.win.winfo_x() + self.win.winfo_width() // 2
-        return "left" if cx > sw // 2 else "right"
+    def _menu_anchor(self) -> tuple[int, int, str]:
+        if self._dock == "left":
+            return self.win.winfo_x() + self.win.winfo_width(), self.win.winfo_y() + self.win.winfo_height() - 10, "right"
+        if self._dock == "bottom":
+            return self.win.winfo_x() + self.win.winfo_width() // 2, self.win.winfo_y(), "top"
+        return self.win.winfo_x(), self.win.winfo_y() + self.win.winfo_height() - 10, "left"
 
     def _on_motion(self, event: tk.Event) -> None:
         if self._mode != "idle":
             self.tooltip.hide()
             return
-        hm = 4 <= event.y <= 62 and 7 <= event.x <= 49
-        hb = 65 <= event.y <= 105 and 8 <= event.x <= 48
+        if self._dock == "bottom":
+            hm = 3 <= event.x <= 57 and 4 <= event.y <= 44
+            hb = 61 <= event.x <= 86 and 8 <= event.y <= 40
+        else:
+            hm = 4 <= event.x <= 44 and 3 <= event.y <= 57
+            hb = 8 <= event.x <= 40 and 61 <= event.y <= 86
         if hm != self._hover_mic or hb != self._hover_menu:
             self._hover_mic = hm
             self._hover_menu = hb
             self._render()
         if hm and not self.menu.is_open:
-            side = self._screen_side()
-            ax = self.win.winfo_x() + (self.IDLE_W if side == "right" else 0)
-            ay = self.win.winfo_y() + 33
+            if self._dock == "left":
+                ax, ay, side = self.win.winfo_x() + self.win.winfo_width(), self.win.winfo_y() + 30, "right"
+            elif self._dock == "bottom":
+                ax, ay, side = self.win.winfo_x() + 30, self.win.winfo_y(), "top"
+            else:
+                ax, ay, side = self.win.winfo_x(), self.win.winfo_y() + 30, "left"
             self.tooltip.show_lines(self._get_tooltip_lines(), ax, ay, side=side)
         else:
             self.tooltip.hide()
@@ -603,37 +840,38 @@ class WisprPill:
         self._drag_origin = (event.x_root - self.win.winfo_x(), event.y_root - self.win.winfo_y())
         self._drag_moved = False
         if self._mode == "idle":
-            self._press_zone = "menu" if event.y >= 64 else "mic"
-        elif self._mode == "recording_long":
-            if event.x <= 42:
-                self._press_zone = "cancel"
-            elif event.x >= 176:
-                self._press_zone = "done"
+            if self._dock == "bottom":
+                self._press_zone = "menu" if event.x >= 59 else "mic"
             else:
-                self._press_zone = "done"
+                self._press_zone = "menu" if event.y >= 59 else "mic"
+        elif self._mode == "recording_long":
+            self._press_zone = "cancel" if event.x <= 42 else "done"
         elif self._mode == "recording_short":
             self._press_zone = "done"
         else:
             self._press_zone = "none"
 
     def _on_drag(self, event: tk.Event) -> None:
-        if self._drag_origin is None:
+        if self._drag_origin is None or self._mode != "idle":
             return
         nx = event.x_root - self._drag_origin[0]
         ny = event.y_root - self._drag_origin[1]
-        if abs(nx - self.win.winfo_x()) > 3 or abs(ny - self.win.winfo_y()) > 3:
+        if abs(nx - self.win.winfo_x()) > 4 or abs(ny - self.win.winfo_y()) > 4:
             self._drag_moved = True
             self.menu.close()
         if self._drag_moved:
             self.win.geometry(f"+{nx}+{ny}")
+            self.snap_overlay.show_and_highlight(event.x_root, event.y_root)
 
-    def _on_release(self, _event: tk.Event) -> None:
+    def _on_release(self, event: tk.Event) -> None:
         moved = self._drag_moved
         zone = self._press_zone
         self._drag_origin = None
         self._drag_moved = False
         if moved:
-            self._on_moved(self.win.winfo_x(), self.win.winfo_y())
+            self.snap_overlay.hide()
+            target_dock = self.snap_overlay.nearest_dock(event.x_root, event.y_root)
+            self.snap_to_dock(target_dock, notify=True)
             return
         if zone == "menu":
             self._open_menu()
@@ -649,32 +887,22 @@ class WisprPill:
         if self.menu.is_open:
             self.menu.close()
             return
-        side = self._screen_side()
-        ax = self.win.winfo_x() + (self.win.winfo_width() if side == "right" else 0)
-        ay = self.win.winfo_y() + self.win.winfo_height() - 10
+        ax, ay, side = self._menu_anchor()
         self.menu.show(ax, ay, side, self._on_build_menu_items())
 
     def _reposition_for_size(self, new_w: int, new_h: int) -> None:
-        old_w = self.win.winfo_width()
-        old_h = self.win.winfo_height()
-        x = self.win.winfo_x()
-        y = self.win.winfo_y()
-        sw = self.win.winfo_screenwidth()
-        if x + old_w // 2 > sw // 2:
-            x = x + old_w - new_w
-        y = y + (old_h - new_h) // 2
-        x = max(8, min(x, sw - new_w - 8))
-        y = max(8, min(y, self.win.winfo_screenheight() - new_h - 48))
+        x, y = self._dock_origin(self._dock, new_w, new_h)
         self.win.geometry(f"{new_w}x{new_h}+{x}+{y}")
         self.canvas.configure(width=new_w, height=new_h)
         make_window_noactivate(self.win)
 
-    def set_idle(self, dot_color: str = "#5EEAD4") -> None:
+    def set_idle(self, dot_color: str = "#94A3B8") -> None:
         prev = self._mode
         self._mode = "idle"
         self._dot_color = dot_color
         if prev != "idle":
-            self._reposition_for_size(self.IDLE_W, self.IDLE_H)
+            w, h = self._idle_size()
+            self._reposition_for_size(w, h)
         self._render()
 
     def set_recording(self, elapsed_text: str, level: float, is_long: bool = False) -> None:
@@ -715,7 +943,7 @@ class WisprPill:
         c = self.canvas
         c.delete("all")
         if self._mode == "idle":
-            self._idle_photo = _make_vertical_idle_image(self._hover_mic, self._hover_menu, self._dot_color)
+            self._idle_photo = _make_idle_pill_image(self._dock, self._hover_mic, self._hover_menu, self._dot_color)
             c.create_image(0, 0, anchor="nw", image=self._idle_photo)
         elif self._mode == "recording_short":
             if self._rec_bg is None:
@@ -734,7 +962,6 @@ class WisprPill:
                 self._long_bg = _make_long_capsule_bg(self.LONG_W, self.LONG_H)
             c.create_image(0, 0, anchor="nw", image=self._long_bg)
             cy = self.LONG_H // 2
-            # Small live recording dot next to Cancel
             c.create_oval(47, cy - 4, 55, cy + 4, fill="#EF4444", outline="")
             bx = 66
             for idx, val in enumerate(self._bars):
@@ -765,11 +992,13 @@ class WisprPill:
 
     def hide(self) -> None:
         self._visible = False
+        self.snap_overlay.hide()
         self.tooltip.hide()
         self.menu.close()
         self.win.withdraw()
 
     def close(self) -> None:
+        self.snap_overlay.close()
         self.tooltip.hide()
         self.menu.close()
         try:
