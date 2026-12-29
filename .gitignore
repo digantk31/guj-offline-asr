@@ -1,0 +1,25 @@
+# Python virtual environment & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Large local model weights (re-downloaded via setup_models.py)
+models/
+
+# Personal local settings (pill coordinates, chosen mic, book hotwords)
+config.json
+config.json.tmp
+
+# Temp / logs / test audio
+*.log
+*.tmp
+*.wav
+_test_*
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

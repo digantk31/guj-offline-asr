@@ -1,0 +1,218 @@
+r"""Reproducible offline smoke test for BookWrite Voice (no internet, no mic required).
+
+Run:
+    $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"
+    $env:CACTUS_TELEMETRY="0"; $env:NEEDLE_TELEMETRY="0"; $env:DO_NOT_TRACK="1"
+    .\.venv\Scripts\python.exe tests\smoke_test.py
+"""
+
+from __future__ import annotations
+
+import ctypes
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app.config import enforce_offline_env
+
+enforce_offline_env()
+
+from pynput import keyboard
+
+from app.audio import SAMPLE_RATE, AudioRecorder
+from app.engines import get_engine_availability
+from app.hotkeys import GlobalHotkeyManager
+from app.paste import GWL_EXSTYLE, WS_EX_NOACTIVATE, get_clipboard_text, get_window_hwnd, set_clipboard_text
+from app.punctuate import OfflinePunctuator, is_punct_model_ready
+from app.ui import BookWriteApp
+
+
+def test_hotkeys() -> None:
+    events: list[str] = []
+    state = {"long": False, "rec": False}
+    hk = GlobalHotkeyManager(
+        on_short_start=lambda: (events.append("short_start"), state.update(rec=True)),
+        on_short_stop=lambda: (events.append("short_stop"), state.update(rec=False)),
+        on_long_start=lambda: (events.append("long_start"), state.update(long=True, rec=True)),
+        on_long_toggle=lambda: (
+            events.append("long_toggle"),
+            state.update(long=not state["long"], rec=not state["long"]),
+        ),
+        on_cancel=lambda: (events.append("cancel"), state.update(long=False, rec=False)),
+        is_long_active=lambda: state["long"],
+        is_recording=lambda: state["rec"],
+    )
+    hk._spawn = lambda fn: fn()
+    hk.configure("lctrl+lshift", "hybrid")
+
+    # 1. Ctrl+Shift+V / Z / Space within 140ms debounce -> zero events
+    for third in (keyboard.KeyCode.from_vk(0x56), keyboard.KeyCode.from_vk(0x5A), keyboard.Key.space):
+        events.clear()
+        hk._handle_press(keyboard.Key.ctrl_l)
+        hk._handle_press(keyboard.Key.shift_l)
+        time.sleep(0.03)
+        hk._handle_press(third)
+        time.sleep(0.16)
+        hk._handle_release(third)
+        hk._handle_release(keyboard.Key.shift_l)
+        hk._handle_release(keyboard.Key.ctrl_l)
+        assert events == [], f"Debounce failed for {third}: {events}"
+
+    # 2. Short hold (>0.36s) -> release
+    events.clear()
+    hk._handle_press(keyboard.Key.ctrl_l)
+    hk._handle_press(keyboard.Key.shift_l)
+    time.sleep(0.42)
+    hk._handle_release(keyboard.Key.shift_l)
+    hk._handle_release(keyboard.Key.ctrl_l)
+    assert events == ["short_start", "short_stop"], f"Short hold failed: {events}"
+
+    # 3. +X starts long session, tapping pair finishes it
+    events.clear()
+    time.sleep(0.38)
+    hk._handle_press(keyboard.Key.ctrl_l)
+    hk._handle_press(keyboard.Key.shift_l)
+    time.sleep(0.03)
+    hk._handle_press(keyboard.KeyCode.from_vk(0x58))
+    hk._handle_release(keyboard.KeyCode.from_vk(0x58))
+    hk._handle_release(keyboard.Key.shift_l)
+    hk._handle_release(keyboard.Key.ctrl_l)
+    time.sleep(0.16)
+    assert events == ["long_toggle"] and state["long"], f"+X start failed: {events}"
+
+    events.clear()
+    time.sleep(0.38)
+    hk._handle_press(keyboard.Key.ctrl_l)
+    hk._handle_press(keyboard.Key.shift_l)
+    time.sleep(0.05)
+    hk._handle_release(keyboard.Key.shift_l)
+    hk._handle_release(keyboard.Key.ctrl_l)
+    assert events == ["long_toggle"] and not state["long"], f"Long finish failed: {events}"
+
+    # 4. Double-tap locks long session with no short flicker
+    events.clear()
+    time.sleep(0.38)
+    hk._handle_press(keyboard.Key.ctrl_l)
+    hk._handle_press(keyboard.Key.shift_l)
+    time.sleep(0.05)
+    hk._handle_release(keyboard.Key.shift_l)
+    hk._handle_release(keyboard.Key.ctrl_l)
+    time.sleep(0.12)
+    hk._handle_press(keyboard.Key.ctrl_l)
+    hk._handle_press(keyboard.Key.shift_l)
+    time.sleep(0.05)
+    hk._handle_release(keyboard.Key.shift_l)
+    hk._handle_release(keyboard.Key.ctrl_l)
+    assert events == ["long_start"] and state["long"], f"Double-tap failed: {events}"
+
+    # 5. Esc cancels long session
+    events.clear()
+    hk._handle_press(keyboard.Key.esc)
+    hk._handle_release(keyboard.Key.esc)
+    assert events == ["cancel"] and not state["long"], f"Esc cancel failed: {events}"
+    print("[PASS] Hotkey hybrid state machine + 140ms debounce")
+
+
+def test_audio_chunker() -> None:
+    rec = AudioRecorder()
+    rec._recording = True
+    rec._buffer = np.zeros(9 * SAMPLE_RATE, dtype=np.float32)
+    assert rec.pop_ready_chunk(soft_sec=8.0, pause_sec=0.65) is None, "Silence should be dropped"
+
+    speech = (np.random.randn(8 * SAMPLE_RATE) * 0.08).astype(np.float32)
+    pause = np.zeros(SAMPLE_RATE, dtype=np.float32)
+    rec._buffer = np.concatenate((speech, pause))
+    chunk = rec.pop_ready_chunk(soft_sec=8.0, pause_sec=0.65)
+    assert chunk is not None and chunk.size >= 8 * SAMPLE_RATE
+    assert rec._buffer.size < SAMPLE_RATE
+
+    rec._buffer = (np.random.randn(19 * SAMPLE_RATE) * 0.08).astype(np.float32)
+    chunk2 = rec.pop_ready_chunk(soft_sec=8.0, hard_sec=18.0)
+    assert chunk2 is not None and chunk2.size > 9 * SAMPLE_RATE
+    print("[PASS] Pause-aware audio chunker")
+
+
+def test_clipboard_unicode() -> None:
+    prev = get_clipboard_text()
+    sample = "Hello, તમે શું કરો છો? 10:30 વાગ્યે meeting માટે laptop લઈને આવજો."
+    try:
+        assert set_clipboard_text(sample), "Clipboard write failed"
+        assert get_clipboard_text() == sample, "Unicode clipboard mismatch"
+    finally:
+        if prev is not None:
+            set_clipboard_text(prev)
+    print("[PASS] Unicode Gujarati + English clipboard roundtrip")
+
+
+def test_punctuation_and_long_chunks() -> None:
+    assert is_punct_model_ready(), "Punctuation model missing in models/punct-multilang-int8"
+    p = OfflinePunctuator(num_threads=4)
+    p.load()
+    try:
+        out = p.punctuate("તો તમે શું કરો છો હું મજા કરું છું hello what are you doing i am fine")
+        assert "?" in out and "." in out and "Hello" in out and "I am" in out, f"Bad punct output: {out!r}"
+
+        num_out = p.punctuate("કાલે 10:30 વાગ્યે meeting છે અને કિંમત 1,000 રૂપિયા છે")
+        assert "10:30" in num_out and "1,000" in num_out, f"Number corrupted: {num_out!r}"
+
+        # Regression check for baked-in 512-token truncation
+        long_in = ("આજે હું મારી નવી વાર્તાનો પહેલો અધ્યાય લખી રહ્યો છું શું તમે એ વાંચવા માંગો છો હા ચોક્કસ " * 25).strip()
+        long_out = p.punctuate(long_in)
+        assert long_out.count("?") >= 24 and long_out.count(".") >= 45, f"Tail truncated: {long_out[-120:]!r}"
+    finally:
+        p.close()
+    print("[PASS] Offline punctuation, casing, numbers & >512-token chapters")
+
+
+def test_ui_and_pill() -> None:
+    avail = get_engine_availability()
+    assert avail["sravaani"][0] and avail["shruti"][0], f"Missing models: {avail}"
+
+    app = BookWriteApp()
+    app.root.update()
+    pill_hwnd = get_window_hwnd(app.pill.win)
+    exstyle = ctypes.WinDLL("user32").GetWindowLongPtrW(pill_hwnd, GWL_EXSTYLE)
+    assert bool(exstyle & WS_EX_NOACTIVATE), "Floating pill missing WS_EX_NOACTIVATE"
+
+    # Exercise visual states & popup menu
+    app.pill.set_recording("0:05", 0.65, is_long=False)
+    app.root.update()
+    app.pill.set_recording("1:12", 0.80, is_long=True)
+    app.root.update()
+    app.pill.set_busy("Writing…")
+    app.root.update()
+    app.pill.set_inserted("Inserted ✓")
+    app.root.update()
+    app.pill.set_idle()
+    app.root.update()
+
+    items = app._build_pill_menu_items()
+    app.pill.menu.show(400, 400, "left", items)
+    app.root.update()
+    app.pill.menu.close()
+
+    # Soft hide vs hard quit
+    app.minimize_to_pill()
+    app.root.update()
+    assert app.root.state() == "withdrawn"
+    app.quit_app()
+    print("[PASS] UI, WS_EX_NOACTIVATE pill states, popup menu & clean shutdown")
+
+
+def main() -> int:
+    test_hotkeys()
+    test_audio_chunker()
+    test_clipboard_unicode()
+    test_punctuation_and_long_chunks()
+    test_ui_and_pill()
+    print("\nAll BookWrite Voice offline smoke tests passed!")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

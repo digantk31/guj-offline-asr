@@ -1,0 +1,21 @@
+{
+  "engine": "shruti",
+  "hotkey": "lctrl+lshift",
+  "mode": "hybrid",
+  "mic_device": null,
+  "append_space": true,
+  "restore_clipboard": true,
+  "live_paste_long_session": false,
+  "auto_punctuate": true,
+  "low_ram_standby": true,
+  "idle_unload_seconds": 120,
+  "keep_session_history": false,
+  "auto_paste": true,
+  "show_pill": true,
+  "pill_x": null,
+  "pill_y": null,
+  "num_threads": 4,
+  "hotwords": [],
+  "hotwords_score": 1.5,
+  "max_record_seconds": 3600
+}
