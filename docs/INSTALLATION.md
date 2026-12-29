@@ -11,7 +11,8 @@
 
 ## Option 0 — Standalone Windows Installer (Recommended for Writers)
 
-Run **`DFlow-Setup-1.0.0-Offline.exe`** (~688 MB, built locally at `installer\output\DFlow-Setup-1.0.0-Offline.exe` or downloaded from [GitHub Releases](https://github.com/digantk31/guj-offline-asr/releases)):
+Download **`DFlow-Setup-1.0.0-Offline.exe`** (~688 MB) from **[GitHub Release `v1.0.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.0.0)** (or use your local build at `installer\output\DFlow-Setup-1.0.0-Offline.exe`).
+*(If the repository is private, invite your friend as a collaborator or share the `.exe` directly via USB / Drive.)*
 
 - **No Python, no pip, no internet, and no admin/UAC prompt.**
 - Installs per-user into `%LOCALAPPDATA%\Programs\DFlow`.
@@ -45,7 +46,8 @@ powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 
 ## Option B — Manual Setup (PowerShell)
 
 ```powershell
-cd D:\Project\BookWrite
+git clone https://github.com/digantk31/guj-offline-asr.git
+cd guj-offline-asr
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -75,3 +77,12 @@ $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"
 3. Turn **OFF** Word **AutoSave / OneDrive** and save `.docx` files locally.
 4. In Word → `File → Options → Trust Center → Privacy Options`, turn off **Connected experiences**.
 5. In Windows `Settings → System → Clipboard`, turn **OFF** **Sync across devices**.
+
+---
+
+## Upgrading, Offline PC Transfer & Uninstalling
+
+- **Upgrading:** Run the newer `DFlow-Setup-<version>-Offline.exe` right over the existing installation. Your settings in `%LOCALAPPDATA%\DFlow\config.json` are preserved automatically.
+- **Icon cache note:** If you rebuild an installer with the *exact same filename* and Windows Explorer shows the old icon, press **`F5`** or run `ie4uinit.exe -show`.
+- **Air-gapped PC transfer:** Copy `DFlow-Setup-1.0.0-Offline.exe` onto a USB drive — no internet connection or Python installation is ever required on the target machine.
+- **Uninstalling:** Quit DFlow (`pill ⋯ menu → Quit DFlow`), then remove **DFlow** from **Windows Settings → Apps → Installed apps** (and optionally delete `%LOCALAPPDATA%\DFlow` to remove preferences).

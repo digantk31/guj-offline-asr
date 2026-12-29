@@ -6,7 +6,7 @@ A simple daily handbook for using **DFlow** (`guj-offline-asr`) with **Microsoft
 
 ## Daily Workflow
 
-1. Launch **DFlow** (Desktop shortcut or `Start DFlow.bat`).
+1. Download **`DFlow-Setup-1.0.0-Offline.exe`** from **[Release `v1.0.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.0.0)**, install once, and launch **DFlow** from the Desktop shortcut (or `Start DFlow.bat` when running from source).
    - A single clean **floating mic pill** appears docked on the edge of your screen (slate dot = **Low-RAM Standby**, ~0% CPU).
 2. Click inside **Microsoft Word**, pick a Unicode Gujarati font (**`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**), and place your cursor.
 3. Speak naturally:

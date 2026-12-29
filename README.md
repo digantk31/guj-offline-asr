@@ -5,9 +5,12 @@
 > Speak naturally with one hand → get punctuated Gujarati & English pasted straight at your cursor (Word, Notepad, browsers, editors).
 
 ![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(64--bit)-0078D6?style=flat-square)
+![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-18181B?style=flat-square)
 ![Python: 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?style=flat-square)
 ![Mode: 100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-10B981?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)
+
+**Download:** **[`DFlow-Setup-1.0.0-Offline.exe` (~688 MB)](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.0.0)** — one-click Windows installer (no Python, no admin prompt, no internet needed after download).
 
 ---
 
@@ -48,10 +51,11 @@ For full technical diagrams (hotkey state machine, Low-RAM standby lifecycle, pa
 ## Quick Start
 
 ### Option 1 — One-Click Windows Installer (Easiest, Like Wispr Flow)
-Run **`installer\output\DFlow-Setup-1.0.0-Offline.exe`** (or download it from **[GitHub Releases](https://github.com/digantk31/guj-offline-asr/releases)**).
+Download **`DFlow-Setup-1.0.0-Offline.exe`** (~688 MB) from **[Release `v1.0.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.0.0)** (or run your local build at `installer\output\DFlow-Setup-1.0.0-Offline.exe`).
 - **No Python, no pip, no admin prompt, and no internet required.**
 - Installs per-user into `%LOCALAPPDATA%\Programs\DFlow` with Desktop, Start Menu, and optional Windows Startup shortcuts, plus clean uninstall via Windows *Settings → Apps*.
 - Includes all 3 offline models + bundled `libcactus.dll`.
+- *(Unsigned community build: if Windows SmartScreen prompts, click **More info → Run anyway**.)*
 
 ### Option 2 — Run from Source
 1. Double-click **`Start DFlow.bat`** (no console window; use `Start DFlow (Debug).bat` for logs).
@@ -146,6 +150,13 @@ guj-offline-asr/
 ├── CONTRIBUTING.md                # Contribution workflow
 └── LICENSE                        # MIT License (+ model license summary)
 ```
+
+## Known Limitations
+
+- **Unsigned installer:** Windows SmartScreen may warn once on first run (*More info → Run anyway*).
+- **Rare proper nouns & spoken fillers:** Small on-device models can occasionally mishear uncommon names (e.g., `દિગંત`) or transcribe fillers (`"હમ્મ"`). Switch to **SraVaani 1.5** for formal Gujarati prose, or power users can optionally list `hotwords` in `config.json`.
+- **Cactus native DLL memory:** Unloading `Shruti` frees Python references, while the native C DLL retains its ~51 MB allocation inside the process. `OfflinePunctuator` (~340 MB) and `SraVaani 1.5` unload back to OS memory cleanly.
+- **Windows only (for now):** Relies on Win32 `CF_UNICODETEXT`, `SendInput`, and `WS_EX_NOACTIVATE`.
 
 ## License
 

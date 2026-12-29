@@ -95,7 +95,75 @@ stateDiagram-v2
 
 ---
 
-## 4. Module Breakdown
+## 4. Threading & Synchronization Model
+
+Never touch Tkinter widgets from a background thread. All worker threads communicate back to the Tk main thread strictly via `self._events` (`queue.Queue`), drained every 40 ms by `_poll_events()`.
+
+| Thread / Timer | Responsibility | Synchronization |
+| :--- | :--- | :--- |
+| **Tk Main Thread** | UI rendering, pill, snap zones, tray events, foreground HWND tracking (`150 ms`), chunk polling (`250 ms`), level meter (`70 ms`), idle unload (`5 s`). | Drains `self._events` every 40 ms. |
+| **`pynput` Hook Thread** | Passive low-level keyboard listener + 140 ms `threading.Timer` debounce. | Internal `self._lock`; posts `hk_*` tuples to `_events`. |
+| **`sounddevice` Audio Callback** | Copies 16 kHz mono `float32` frames into `AudioRecorder._buffer`, computes RMS level. | `AudioRecorder._lock` protects `_buffer` & `_recording`. |
+| **ASR Pre-warm Thread** | Loads `ShrutiEngine` or `SraVaaniEngine` in parallel while user speaks. | `_engine_lock`, `_engine_version`, `_engine_loaded_event`. |
+| **Punctuator Pre-warm Thread** | Loads `OfflinePunctuator` (`onnxruntime` + `tokenizers`) in parallel while user speaks. | `_punct_lock`, `_punct_version`, `_punct_loaded_event`. |
+| **Short / Long Worker Thread** | Transcribes, punctuates, restores focus if needed, pastes via `CF_UNICODETEXT`. | Checks `session_id == self._session_id` before every paste/UI event. |
+| **`pystray` Tray Thread** | System tray icon & menu. | Posts actions to `_events`. |
+
+---
+
+## 5. Complete `AppConfig` Schema (`app/config.py`)
+
+In source runs, saved to `<repo>/config.json`. In frozen `.exe` builds, saved to `%LOCALAPPDATA%\DFlow\config.json` (preserved across upgrades). Writes are atomic (`*.json.tmp` → `replace()`).
+
+| Field | Type | Default | UI Control | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `engine` | `str` | `"shruti"` | Settings + Pill menu | `"shruti"` or `"sravaani"`. |
+| `hotkey` | `str` | `"lctrl+lshift"` | Settings | `"lctrl+lshift"`, `"right_ctrl"`, or `"right_alt"`. |
+| `mode` | `str` | `"hybrid"` | Auto-set | `"hybrid"` for `lctrl+lshift`; `"push_to_talk"` for single keys. |
+| `mic_device` | `int \| None` | `None` | Settings + Pill menu | `None` = Auto-detect (prefers Bluetooth/USB/wired headsets). |
+| `mic_device_name` | `str \| None` | `None` | Auto-set | Saved friendly mic name for surviving USB/BT index shifts. |
+| `auto_paste` | `bool` | `True` | Always ON (invariant) | Enforced `True` in `load_config()`. |
+| `append_space` | `bool` | `True` | Always ON (invariant) | Enforced `True` in `load_config()`. |
+| `restore_clipboard` | `bool` | `True` | Always ON (invariant) | Enforced `True` in `load_config()`. |
+| `auto_punctuate` | `bool` | `True` | Settings toggle #1 | Offline `. , ? : -` + English casing (`I`, `I'm`, sentence starts). |
+| `show_pill` | `bool` | `True` | Settings toggle #2 | Shows/hides the floating mic pill. |
+| `keep_session_history` | `bool` | `True` | Settings toggle #3 | RAM-only *Today's Dictations* feed on Home (wiped on exit). |
+| `low_ram_standby` | `bool` | `True` | Settings toggle #4 | Unloads models after `idle_unload_seconds`. |
+| `idle_unload_seconds` | `int` | `600` | Config JSON | Idle unload timeout (10 minutes). |
+| `live_paste_long_session` | `bool` | `False` | Settings toggle #5 | `False` = paste full paragraph on `Done`; `True` = paste every pause. |
+| `pill_dock` | `str` | `"right"` | Drag pill | `"left"`, `"right"`, or `"bottom"` (horizontal orientation). |
+| `pill_x` / `pill_y` | `int \| None` | `None` | Legacy | Kept for backwards compatibility with older configs. |
+| `num_threads` | `int` | `4` | Config JSON | CPU threads passed to `sherpa-onnx` and `onnxruntime`. |
+| `hotwords` | `list[str]` | `[]` | Config JSON (advanced) | Optional SraVaani 1.5 `bpe.vocab` hotwords (hidden from UI). |
+| `hotwords_score` | `float` | `1.5` | Config JSON (advanced) | Hotword boosting weight for `modified_beam_search`. |
+| `max_record_seconds` | `int` | `3600` | Config JSON | Max Long Session length (auto-finishes at 60 min). |
+
+---
+
+## 6. UI Design System & Packaging Pipeline
+
+### Warm-White Palette (`app/ui.py`)
+- Canvas `#FAF9F6` · Sidebar `#F3F1EC` · Cards `#FFFFFF` · Hairline border `#E6E3DC`
+- Primary text `#18181B` · Muted `#71717A` · Subtle `#A1A1AA`
+- Accent / Offline / Toggle ON `#10B981` (soft bg `#ECFDF5`, dark text `#059669`)
+- Recording `#EF4444` · Waking/Writing `#F59E0B` · Standby dot `#94A3B8`
+- **Brand mark:** Option A **D-Wave Monogram** (`#18181B` squircle, 5 rounded white + emerald bars forming a `D` sound wave), rendered at 1024 px in `installer/make_icon.py` → `assets/icon.ico` (`16`–`256 px`).
+- **Floating pill (`app/pill.py`):** 4× supersampled PIL graphics composited onto colorkey `#010203`; vertical `48×88` on left/right docks, horizontal `88×48` on bottom dock, `166×46` short waveform, `248×48` long session (`✕` + waveform + timer + `Done`), `136×42` busy/inserted.
+
+### Build & Release Flow (`installer/build_installer.ps1`)
+
+```mermaid
+flowchart LR
+    A["make_icon.py\nassets/icon.ico"] --> B["Stage runtime/cactus/\nlibcactus.dll"]
+    B --> C["PyInstaller (DFlow.spec)\ndist/DFlow/DFlow.exe"]
+    C --> D["DFlow.exe --self-test\n(strict offline verification)"]
+    D --> E["Inno Setup 6 (DFlow.iss)\nDFlow-Setup-X.Y.Z-Offline.exe"]
+    E --> F["GitHub Releases\nTag vX.Y.Z"]
+```
+
+---
+
+## 7. Module Breakdown
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -111,9 +179,9 @@ stateDiagram-v2
 
 ---
 
-## 5. Privacy & Security Model
+## 8. Privacy & Security Model
 
 - **Zero network calls at runtime:** `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `HF_HUB_DISABLE_TELEMETRY=1`, `CACTUS_TELEMETRY=0`, `NEEDLE_TELEMETRY=0`, `DO_NOT_TRACK=1` set before any ML import.
-- **No disk persistence of user content:** Audio stays strictly in RAM; Today's Dictations history lives in RAM only and clears on exit. Only app settings (`config.json`) persist on disk.
+- **No disk persistence of user content:** Audio stays strictly in RAM; *Today's Dictations* history lives in RAM only and clears on exit. Only app settings (`config.json`) persist on disk.
 - **OS-level lock (optional):** Block `DFlow.exe` (or `.venv\Scripts\pythonw.exe`) in Windows Firewall Outbound Rules.
 - **Session cancellation guarantee:** Incrementing `self._session_id` invalidates any in-flight chunk or final transcription before it can touch the clipboard or UI.

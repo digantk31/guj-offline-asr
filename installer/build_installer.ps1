@@ -40,7 +40,7 @@ Copy-Item -Force $CactusDll (Join-Path $CactusDstDir "libcactus.dll")
 Write-Host "  Staged libcactus.dll from $CactusDll"
 
 Write-Host "=== [3/5] Building frozen executable with PyInstaller ===" -ForegroundColor Cyan
-Remove-Item -Recurse -Force (Join-Path $Root "build"), (Join-Path $Root "dist\DFlow"), (Join-Path $Root "dist\BookWriteVoice") -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force (Join-Path $Root "build"), (Join-Path $Root "dist\DFlow") -ErrorAction SilentlyContinue
 & $Py -m PyInstaller --noconfirm --clean "$PSScriptRoot\DFlow.spec"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -88,7 +88,6 @@ if (-not $SkipSelfTest) {
 
 Write-Host "=== [5/5] Compiling Inno Setup installer ===" -ForegroundColor Cyan
 $IncludeModels = if ($Slim) { "0" } else { "1" }
-Remove-Item -Force (Join-Path $PSScriptRoot "output\BookWriteVoice-Setup-*.exe") -ErrorAction SilentlyContinue
 & $Iscc "/DAppVersion=$Version" "/DINCLUDE_MODELS=$IncludeModels" "$PSScriptRoot\DFlow.iss"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

@@ -89,7 +89,7 @@ class SraVaaniEngine:
                 mode="w",
                 encoding="utf-8",
                 suffix=".txt",
-                prefix="bw_hw_",
+                prefix="dflow_hw_",
                 delete=False,
             )
             try:
@@ -188,7 +188,7 @@ class ShrutiEngine:
             res = self._model.transcribe(samples)
         except Exception:
             # Fallback if a backend only accepts a WAV file path
-            fd, tmp_wav = tempfile.mkstemp(suffix=".wav", prefix="bw_shruti_")
+            fd, tmp_wav = tempfile.mkstemp(suffix=".wav", prefix="dflow_shruti_")
             os.close(fd)
             try:
                 pcm16 = (samples * 32767.0).astype("<i2")
