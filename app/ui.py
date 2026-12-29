@@ -178,30 +178,51 @@ def pick_ui_font(root: tk.Tk) -> str:
 
 
 def make_tray_image(color_hex: str) -> Image.Image:
-    size = 64
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    """D-Wave monogram tray icon where the right-hand wave bars reflect live status color."""
+    s = 128
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((4, 4, size - 4, size - 4), radius=16, fill="#18181B", outline=color_hex, width=4)
-    d.rounded_rectangle((24, 15, 40, 36), radius=8, fill="#FFFFFF")
-    d.arc((18, 22, 46, 44), start=0, end=180, fill=color_hex, width=3)
-    d.line((32, 44, 32, 51), fill=color_hex, width=3)
-    d.line((24, 51, 40, 51), fill=color_hex, width=3)
-    return img
+    d.rounded_rectangle((4, 4, s - 4, s - 4), radius=30, fill="#3F3F46")
+    d.rounded_rectangle((7, 7, s - 7, s - 7), radius=27, fill="#18181B")
+    cy = s // 2
+    bw = 11
+    gap = 17
+    start_x = 30
+    specs = [
+        (0, 70, "#FFFFFF"),
+        (1, 64, "#FFFFFF"),
+        (2, 56, color_hex),
+        (3, 42, color_hex),
+        (4, 24, color_hex),
+    ]
+    for i, h, col in specs:
+        cx = start_x + i * gap
+        d.rounded_rectangle((cx - bw // 2, cy - h // 2, cx + bw // 2, cy + h // 2), radius=bw // 2, fill=col)
+    return img.resize((64, 64), Image.LANCZOS)
 
 
-def make_brand_badge(size: int = 34, bg_hex: str = SIDEBAR_BG, scale: int = 4) -> ImageTk.PhotoImage:
+def make_brand_badge(size: int = 34, bg_hex: str = SIDEBAR_BG, scale: int = 6) -> ImageTk.PhotoImage:
+    """D-Wave monogram sidebar logo matching assets/icon.ico."""
     s = size * scale
     img = Image.new("RGBA", (s, s), bg_hex)
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, s - 1, s - 1), radius=int(s * 0.28), fill="#18181B")
-    cx, cy = s // 2, s // 2
-    mw, mt, mb = int(s * 0.13), int(s * 0.20), int(s * 0.55)
-    d.rounded_rectangle((cx - mw, mt, cx + mw, mb), radius=mw, fill="#FFFFFF")
-    aw, at, ab = int(s * 0.24), int(s * 0.34), int(s * 0.67)
-    st = max(2, int(s * 0.065))
-    d.arc((cx - aw, at, cx + aw, ab), start=0, end=180, fill=MINT, width=st)
-    d.line((cx, int(s * 0.66), cx, int(s * 0.80)), fill=MINT, width=st)
-    d.line((cx - int(s * 0.15), int(s * 0.80), cx + int(s * 0.15), int(s * 0.80)), fill=MINT, width=st)
+    d.rounded_rectangle((0, 0, s - 1, s - 1), radius=int(s * 0.24), fill="#3F3F46")
+    b = max(2, int(s * 0.02))
+    d.rounded_rectangle((b, b, s - 1 - b, s - 1 - b), radius=int(s * 0.22), fill="#18181B")
+    cy = s // 2
+    bw = int(s * 0.095)
+    gap = int(s * 0.145)
+    start_x = int(s * 0.215)
+    specs = [
+        (0, int(s * 0.58), "#FFFFFF"),
+        (1, int(s * 0.53), "#FFFFFF"),
+        (2, int(s * 0.46), "#34D399"),
+        (3, int(s * 0.34), "#10B981"),
+        (4, int(s * 0.19), "#10B981"),
+    ]
+    for i, h, col in specs:
+        cx = start_x + i * gap
+        d.rounded_rectangle((cx - bw // 2, cy - h // 2, cx + bw // 2, cy + h // 2), radius=bw // 2, fill=col)
     return ImageTk.PhotoImage(img.resize((size, size), Image.LANCZOS).convert("RGB"))
 
 

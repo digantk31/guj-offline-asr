@@ -1,4 +1,8 @@
-"""Generate a crisp multi-resolution Windows icon (assets/icon.ico) for DFlow."""
+"""Generate a crisp multi-resolution Windows icon (assets/icon.ico) for DFlow.
+
+Brand mark: Option A — D-Wave Monogram (charcoal squircle with white + emerald
+rounded voice-wave bars sculpted into a geometric 'D' flowing forward).
+"""
 
 from __future__ import annotations
 
@@ -11,43 +15,44 @@ OUT_ICON = ROOT / "assets" / "icon.ico"
 
 
 def render_icon(size: int = 512) -> Image.Image:
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    s = 1024  # Always render at 1024px then downsample for razor-sharp anti-aliasing
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    pad = int(size * 0.05)
-    radius = int(size * 0.25)
-    # Crisp charcoal rounded square with subtle border
-    d.rounded_rectangle((pad, pad, size - pad, size - pad), radius=radius, fill="#3F3F46")
-    in_pad = pad + int(size * 0.022)
-    d.rounded_rectangle((in_pad, in_pad, size - in_pad, size - in_pad), radius=int(size * 0.23), fill="#18181B")
+    pad = int(s * 0.05)
+    d.rounded_rectangle((pad, pad, s - pad, s - pad), radius=int(s * 0.23), fill="#3F3F46")
+    d.rounded_rectangle((pad + 8, pad + 8, s - pad - 8, s - pad - 8), radius=int(s * 0.22), fill="#18181B")
 
-    # Minimal white microphone + mint emerald cradle (echoes DFlow's floating capsule)
-    cx = size // 2
-    stroke = max(4, int(size * 0.054))
-    mw = int(size * 0.11)
-    mt = int(size * 0.20)
-    mb = int(size * 0.54)
-    d.rounded_rectangle((cx - mw, mt, cx + mw, mb), radius=mw, fill="#FFFFFF")
+    # Subtle top sheen for modern depth
+    sheen = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(sheen)
+    top_y = pad + 8
+    half_y = s // 2
+    for y in range(top_y, half_y):
+        alpha = int(22 * (1.0 - (y - top_y) / (half_y - top_y)))
+        sd.line((pad + 40, y, s - pad - 40, y), fill=(255, 255, 255, alpha))
+    mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((pad + 8, pad + 8, s - pad - 8, s - pad - 8), radius=int(s * 0.22), fill=255)
+    img.paste(Image.alpha_composite(img, sheen), (0, 0), mask)
 
-    aw = int(size * 0.215)
-    at = int(size * 0.34)
-    ab = int(size * 0.65)
-    d.arc((cx - aw, at, cx + aw, ab), start=0, end=180, fill="#10B981", width=stroke)
+    # 5 rounded bars forming a bold geometric 'D' sound wave
+    d = ImageDraw.Draw(img)
+    cy = s // 2
+    bw = int(s * 0.088)
+    gap = int(s * 0.132)
+    start_x = int(s * 0.24)
+    specs = [
+        (0, int(s * 0.54), "#FFFFFF"),
+        (1, int(s * 0.50), "#FFFFFF"),
+        (2, int(s * 0.44), "#34D399"),
+        (3, int(s * 0.33), "#10B981"),
+        (4, int(s * 0.18), "#10B981"),
+    ]
+    for i, h, col in specs:
+        cx = start_x + i * gap
+        d.rounded_rectangle((cx - bw // 2, cy - h // 2, cx + bw // 2, cy + h // 2), radius=bw // 2, fill=col)
 
-    stem_top = int(size * 0.63)
-    stem_bot = int(size * 0.77)
-    d.line((cx, stem_top, cx, stem_bot), fill="#10B981", width=stroke)
-    bw = int(size * 0.135)
-    d.line((cx - bw, stem_bot, cx + bw, stem_bot), fill="#10B981", width=stroke)
-
-    # Small mint status dot on upper-right
-    dot_r = int(size * 0.068)
-    dx = int(size * 0.74)
-    dy = int(size * 0.25)
-    d.ellipse((dx - dot_r - 6, dy - dot_r - 6, dx + dot_r + 6, dy + dot_r + 6), fill="#18181B")
-    d.ellipse((dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r), fill="#10B981")
-
-    return img
+    return img.resize((size, size), Image.LANCZOS)
 
 
 def main() -> None:
