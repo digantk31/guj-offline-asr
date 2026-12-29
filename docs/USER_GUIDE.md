@@ -1,6 +1,6 @@
-# Writer's User Guide
+# Writer's User Guide — guj-offline-asr
 
-A simple daily handbook for using **BookWrite Voice** with **Microsoft Word** (100% offline).
+A simple daily handbook for using **BookWrite Voice** (`guj-offline-asr`) with **Microsoft Word** (100% offline).
 
 ---
 

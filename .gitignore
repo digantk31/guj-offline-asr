@@ -18,6 +18,12 @@ config.json.tmp
 *.wav
 _test_*
 
+# Packaging / installer build outputs
+build/
+dist/
+installer/output/
+runtime/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db

@@ -2,16 +2,39 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+if IS_FROZEN:
+    BASE_DIR = Path(sys.executable).resolve().parent
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "BookWriteVoice"
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    DATA_DIR = BASE_DIR
+
 MODELS_DIR = BASE_DIR / "models"
-CONFIG_PATH = BASE_DIR / "config.json"
+CONFIG_PATH = DATA_DIR / "config.json"
 
 SRAVAANI_DIR = MODELS_DIR / "sravaani-1.5-int8"
 SHRUTI_DIR = MODELS_DIR / "shruti-gujarati"
 PUNCT_DIR = MODELS_DIR / "punct-multilang-int8"
+
+
+def _find_bundled_asset(rel_path: str) -> Path | None:
+    candidates = [BASE_DIR / rel_path]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.insert(0, Path(meipass) / rel_path)
+    candidates.append(BASE_DIR / "_internal" / rel_path)
+    for p in candidates:
+        if p.exists():
+            return p
+    return None
+
+
+APP_ICON_PATH = _find_bundled_asset("assets/icon.ico")
 
 HOTKEY_PRESETS: dict[str, str] = {
     "lctrl+lshift": "L-Ctrl + L-Shift  (Hold / +X / 2×)",
@@ -35,13 +58,16 @@ HOTKEY_SHORT: dict[str, str] = {
 
 
 def enforce_offline_env() -> None:
-    """Block telemetry and force local-only model loading at runtime."""
+    """Block telemetry and force local-only model/runtime loading."""
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["CACTUS_TELEMETRY"] = "0"
     os.environ["NEEDLE_TELEMETRY"] = "0"
     os.environ["DO_NOT_TRACK"] = "1"
+    bundled_cactus = _find_bundled_asset("runtime/cactus/libcactus.dll")
+    if bundled_cactus is not None:
+        os.environ.setdefault("CACTUS_LIB_PATH", str(bundled_cactus))
 
 
 @dataclass
@@ -93,6 +119,7 @@ def load_config() -> AppConfig:
 
 
 def save_config(cfg: AppConfig) -> None:
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG_PATH.with_suffix(".json.tmp")
     tmp.write_text(
         json.dumps(cfg.to_dict(), indent=2, ensure_ascii=False),

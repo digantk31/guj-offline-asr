@@ -1,4 +1,4 @@
-# Installation & Offline Setup Guide (Windows)
+# Installation & Offline Setup Guide — guj-offline-asr (Windows)
 
 ## System Requirements
 
@@ -14,7 +14,34 @@
 
 ---
 
-## Option A — One-Click Setup (Recommended)
+## Option 0 — Standalone Windows Installer (Recommended for Writers)
+
+Send **`BookWriteVoice-Setup-1.0.0-Offline.exe`** (~688 MB, built locally at `installer\output\BookWriteVoice-Setup-1.0.0-Offline.exe` or uploaded to GitHub Releases) to your friend's PC and double-click it:
+
+- **No Python installation needed.**
+- **No internet needed** — all 3 offline models + native runtimes (`libcactus.dll`, `sherpa-onnx`, `onnxruntime`, PortAudio) are bundled inside.
+- **No admin/UAC prompt** — installs per-user into `%LOCALAPPDATA%\Programs\BookWrite Voice`.
+- Stores user settings in `%LOCALAPPDATA%\BookWriteVoice\config.json` (preserved across upgrades).
+- Adds Start Menu shortcut, optional Desktop shortcut, optional **Launch on Windows sign-in** (Low-RAM Standby), and clean removal via **Windows Settings → Installed apps**.
+
+> **SmartScreen note:** Because the `.exe` is unsigned (open-source community build), Windows SmartScreen may show *"Windows protected your PC"* on first run — click **More info → Run anyway**.
+
+### Rebuilding the Installer Yourself
+Requires **Inno Setup 6** (`winget install JRSoftware.InnoSetup`) and **PyInstaller** inside `.venv`:
+
+```powershell
+# Full offline installer (~688 MB, includes all models)
+powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.0.0
+
+# Slim installer (excludes models/ folder)
+powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.0.0 -Slim
+```
+
+The script generates `assets\icon.ico`, stages `libcactus.dll`, builds `dist\BookWriteVoice\BookWriteVoice.exe`, runs `BookWriteVoice.exe --self-test` in strict offline mode, and compiles `installer\output\BookWriteVoice-Setup-<Version>-Offline.exe`.
+
+---
+
+## Option A — One-Click Source Setup (Developers)
 
 1. Place/clone the `BookWrite` folder anywhere (e.g., `D:\Project\BookWrite`).
 2. Double-click **`Setup BookWrite Voice.bat`**.

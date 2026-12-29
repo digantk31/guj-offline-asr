@@ -1,10 +1,10 @@
-# AGENTS.md — BookWrite Voice
+# AGENTS.md — guj-offline-asr (BookWrite Voice)
 
 Repository instructions and architectural invariants for contributors and AI coding agents.
 
 ## Project Purpose
 
-**BookWrite Voice** is a **100% offline Windows desktop dictation utility** for writing **Gujarati, English, and mixed Gujarati–English ("Gujlish")** directly into **Microsoft Word** and other desktop apps. Zero cloud APIs, zero telemetry, zero audio saved to disk.
+**BookWrite Voice** (`guj-offline-asr`) is a **100% offline Windows desktop dictation utility** for writing **Gujarati, English, and mixed Gujarati–English ("Gujlish")** directly into **Microsoft Word** and other desktop apps. Zero cloud APIs, zero telemetry, zero audio saved to disk.
 
 ## Key Commands
 
@@ -20,6 +20,9 @@ All commands run from `D:\Project\BookWrite` using the project `.venv` (never po
 # Run reproducible offline smoke test (no internet, no mic required)
 $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"; $env:CACTUS_TELEMETRY="0"; $env:NEEDLE_TELEMETRY="0"; $env:DO_NOT_TRACK="1"
 .\.venv\Scripts\python.exe tests\smoke_test.py
+
+# Build standalone offline Windows installer (PyInstaller + Inno Setup 6)
+powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.0.0
 
 # Re-download / verify all models (requires internet once)
 .\.venv\Scripts\python.exe setup_models.py

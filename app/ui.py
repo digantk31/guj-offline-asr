@@ -15,7 +15,9 @@ from PIL import Image, ImageDraw
 
 from .audio import SAMPLE_RATE, AudioRecorder, list_input_devices
 from .config import (
+    APP_ICON_PATH,
     BASE_DIR,
+    CONFIG_PATH,
     HOTKEY_PRESETS,
     HOTKEY_SHORT,
     MODELS_DIR,
@@ -89,6 +91,11 @@ class BookWriteApp:
         self.root.configure(bg=BG)
         self.root.geometry("800x760")
         self.root.minsize(740, 660)
+        if APP_ICON_PATH is not None:
+            try:
+                self.root.iconbitmap(str(APP_ICON_PATH))
+            except Exception:
+                pass
         # Wispr-Flow-style background standby: X hides to floating pill & tray; use menu -> Quit to exit!
         self.root.protocol("WM_DELETE_WINDOW", self.minimize_to_pill)
 
@@ -916,6 +923,8 @@ class BookWriteApp:
         mem_state = "Loaded in RAM" if self._engine is not None else "Unloaded (Low-RAM standby)"
         p_mem = "Loaded" if (self._punct is not None and self._punct.is_loaded) else "Unloaded"
         lines.append(f"\nActive speech model: {mem_state} | Punctuator: {p_mem}")
+        lines.append(f"Models folder: {MODELS_DIR}")
+        lines.append(f"Settings file: {CONFIG_PATH}")
         lines.append("Runtime offline flags:")
         for env in ("HF_HUB_OFFLINE", "CACTUS_TELEMETRY", "NEEDLE_TELEMETRY", "DO_NOT_TRACK"):
             lines.append(f"  {env} = {os.environ.get(env, '(unset)')}")

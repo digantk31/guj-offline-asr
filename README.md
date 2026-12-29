@@ -1,4 +1,4 @@
-# BookWrite Voice
+# guj-offline-asr (BookWrite Voice)
 
 **100% offline Gujarati, English, and mixed Gujarati–English ("Gujlish") voice dictation for Windows — built for writing directly in Microsoft Word with zero cloud, zero telemetry, and zero subscriptions.**
 
@@ -46,17 +46,23 @@ For full technical diagrams (hotkey state machine, Low-RAM standby lifecycle, lo
 
 ## Quick Start
 
-### Already Set Up (`D:\Project\BookWrite`)
+### Option 1 — One-Click Windows Installer (Easiest, Like Wispr Flow)
+Run **`installer\output\BookWriteVoice-Setup-1.0.0-Offline.exe`** (or download it from **GitHub Releases** once uploaded).
+- **No Python, no pip, no admin prompt, and no internet required.**
+- Installs per-user into `%LOCALAPPDATA%\Programs\BookWrite Voice` with Desktop, Start Menu, and optional Windows Startup shortcuts, plus clean uninstall via Windows *Settings → Apps*.
+- Includes all 3 offline models + bundled `libcactus.dll` (**~688 MB** setup file).
+
+### Option 2 — Already Set Up (`D:\Project\BookWrite`)
 1. Double-click **`Start BookWrite Voice.bat`** (no console window; use `Start BookWrite Voice (Debug).bat` for logs).
 2. The floating capsule appears on the right edge of your screen (slate dot = **Low-RAM Standby**, ~0% CPU).
 3. Click inside **Microsoft Word** (or any text field) and dictate!
 
-### Fresh Windows PC Setup (One Time)
+### Option 3 — Fresh Developer / Source Setup
 1. Install **Python 3.11–3.14 (64-bit)** with **"Add python.exe to PATH"** checked.
 2. Double-click **`Setup BookWrite Voice.bat`** (creates `.venv`, installs dependencies, downloads ~797 MB of local models, caches Shruti's native runtime, and runs the offline smoke test).
-3. Disconnect Wi-Fi and double-click **`Start BookWrite Voice.bat`** — everything works fully offline.
+3. To rebuild the standalone `.exe` installer yourself: run `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1`.
 
-See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, offline transfer to another PC, and Windows Firewall hardening.
+See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, building slim vs offline installers, and Windows Firewall hardening.
 
 ---
 
@@ -138,6 +144,13 @@ BookWrite/
 │   ├── paste.py                         # Win32 UTF-16 clipboard paste + WS_EX_NOACTIVATE
 │   ├── pill.py                          # Vertical capsule, waveform bar, tooltip, white menu
 │   └── ui.py                            # Settings window, tray icon, RAM standby & chunk worker
+├── installer/
+│   ├── make_icon.py                     # Generates multi-size assets/icon.ico
+│   ├── BookWriteVoice.spec              # PyInstaller spec (--onedir, bundled DLLs)
+│   ├── BookWriteVoice.iss               # Inno Setup 6 wizard script
+│   └── build_installer.ps1              # One-command build + frozen offline self-test
+├── assets/
+│   └── icon.ico                         # Multi-resolution app/installer icon
 ├── tests/
 │   └── smoke_test.py                    # Reproducible offline verification suite
 ├── docs/

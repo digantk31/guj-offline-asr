@@ -1,4 +1,4 @@
-# Contributing to BookWrite Voice
+# Contributing to guj-offline-asr (BookWrite Voice)
 
 Thank you for helping improve offline Gujarati & English dictation!
 

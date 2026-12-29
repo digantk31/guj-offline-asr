@@ -1,6 +1,6 @@
-# Architecture & Technical Design
+# Architecture & Technical Design — guj-offline-asr
 
-BookWrite Voice is a **local-only Windows dictation desktop app** written in Python with Tkinter, Win32 `ctypes`, `pynput`, `sounddevice`, `sherpa-onnx`, `cactus-compute`, and `onnxruntime`. Nothing leaves the PC at runtime.
+**BookWrite Voice** (`guj-offline-asr`) is a **local-only Windows dictation desktop app** written in Python with Tkinter, Win32 `ctypes`, `pynput`, `sounddevice`, `sherpa-onnx`, `cactus-compute`, and `onnxruntime`. Nothing leaves the PC at runtime.
 
 ---
 
