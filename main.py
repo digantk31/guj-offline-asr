@@ -36,8 +36,8 @@ def _run_self_test() -> int:
     import numpy as np
 
     from app.audio import resolve_effective_mic
-    from app.config import MODELS_DIR, PUNCT_DIR, SHRUTI_DIR, SRAVAANI_DIR
-    from app.engines import ShrutiEngine, SraVaaniEngine
+    from app.config import MODELS_DIR, PUNCT_DIR, SHRUTI_DIR, SRAVAANI_DIR, TINYASR_DIR
+    from app.engines import ShrutiEngine, SraVaaniEngine, TinyASREngine
     from app.paste import GWL_EXSTYLE, WS_EX_NOACTIVATE, get_window_hwnd
     from app.punctuate import OfflinePunctuator
     from app.ui import DFlowApp
@@ -47,6 +47,7 @@ def _run_self_test() -> int:
         f"MODELS_DIR={MODELS_DIR}",
         f"SRAVAANI_EXISTS={SRAVAANI_DIR.exists()}",
         f"SHRUTI_EXISTS={SHRUTI_DIR.exists()}",
+        f"TINYASR_EXISTS={TINYASR_DIR.exists()}",
         f"PUNCT_EXISTS={PUNCT_DIR.exists()}",
     ]
 
@@ -64,6 +65,13 @@ def _run_self_test() -> int:
     _ = v.transcribe(np.zeros(16000, dtype=np.float32))
     v.close()
     out_lines.append("SRAVAANI_FROZEN_OK")
+
+    t = TinyASREngine(num_threads=2)
+    t.load()
+    _ = t.transcribe(np.zeros(16000, dtype=np.float32))
+    t_info = f"v{t.version}:{','.join(t.languages)}"
+    t.close()
+    out_lines.append(f"TINYASR_FROZEN_OK={t_info}")
 
     p = OfflinePunctuator(num_threads=2)
     p.load()

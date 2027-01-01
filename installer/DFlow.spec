@@ -39,6 +39,10 @@ cactus_dll = ROOT / "runtime" / "cactus" / "libcactus.dll"
 if cactus_dll.exists():
     datas.append((str(cactus_dll), "runtime/cactus"))
 
+tinyasr_dll = ROOT / "runtime" / "tinyasr" / "tinyasr.dll"
+if tinyasr_dll.exists():
+    datas.append((str(tinyasr_dll), "runtime/tinyasr"))
+
 hiddenimports += collect_submodules("cactus.agent")
 
 a = Analysis(

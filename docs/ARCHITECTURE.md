@@ -21,9 +21,11 @@ flowchart TD
 
     ASR -->|"shruti"| Shruti["Shruti Gujarati\n(28.4 MB Cactus Whistle)"]
     ASR -->|"sravaani"| SraVaani["SraVaani 1.5\n(479.4 MB sherpa-onnx INT8)"]
+    ASR -->|"tinyasr"| Tiny["TinyASR (Telegram)\n(43.7 MB tinyasr.dll + VAD + tinypar)"]
 
     Shruti --> Join["Join Chunks (Long Session)"]
     SraVaani --> Join
+    Tiny --> Paste
     Join --> Punct{"Auto Punctuation ON?"}
     Punct -->|"Yes"| MM["OfflinePunctuator\nmmBERT-small INT8 ONNX\n(. , ? : - + English casing)"]
     Punct -->|"No"| Paste
@@ -82,16 +84,14 @@ stateDiagram-v2
     Ready --> Quit
 ```
 
-### Measured Memory & Speed (Ryzen 7 5700U, 15.4 GB RAM, CPU-only)
+### Measured Memory & Speed (Isolated Processes, 10.55 s English TTS Clip, 4 CPU Threads)
 
-| State | Working Set (RAM) | Latency |
-| :--- | ---: | :--- |
-| Standby (app + pill + tray + hotkey hook) | ~68–101 MB | 0 ms mic open on wake |
-| Shruti Gujarati loaded | ~119 MB | ~10 ms per 3 s audio |
-| SraVaani 1.5 loaded | ~650–800 MB | ~0.58 s per 4.5 s audio |
-| Auto Punctuation (INT8 ONNX) loaded | +~340 MB | ~40–60 ms per paragraph |
-| First cold wake after 3 s speech (parallel) | ~442 MB | **~1.16 s** post-release |
-| After 10-min idle unload | ~104 MB | Punctuator & SraVaani freed back to OS |
+| Engine / Component | Disk Size | Load Time | Working Set (Loaded) | After `close()` | Warm Transcribe (10.55 s) | Notes |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| **Shruti Gujarati** | 28.4 MB | 615 ms | 94.3 MB (`+64.0 MB`) | 113.3 MB | 424 ms (25× RT) | Cactus C DLL retains allocation in-process; uses external punctuator |
+| **SraVaani 1.5** | 479.4 MB | 3,929 ms | 571.7 MB (`+541.4 MB`) | 73.9 MB | 3,366 ms (3.1× RT) | Supports `bpe.vocab` hotwords; uses external punctuator |
+| **TinyASR (`lang="gu"`)** | 43.7 MB | 457 ms | 96.7 MB (`+66.6 MB`) | **47.7 MB** | 978 ms (10.8× RT) | Built-in punctuation, Silero VAD, `tinypar` paragraphs & context biasing; skips external punctuator |
+| **Auto Punctuation (INT8 ONNX)** | 288.8 MB | — | +~340 MB | Unloads cleanly | ~40–60 ms/para | Used for `Shruti` & `SraVaani 1.5` only |
 
 ---
 
@@ -117,7 +117,7 @@ In source runs, saved to `<repo>/config.json`. In frozen `.exe` builds, saved to
 
 | Field | Type | Default | UI Control | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `engine` | `str` | `"shruti"` | Settings + Pill menu | `"shruti"` or `"sravaani"`. |
+| `engine` | `str` | `"shruti"` | Settings + Pill menu | `"shruti"`, `"sravaani"`, or `"tinyasr"`. |
 | `hotkey` | `str` | `"lctrl+lshift"` | Settings | `"lctrl+lshift"`, `"right_ctrl"`, or `"right_alt"`. |
 | `mode` | `str` | `"hybrid"` | Auto-set | `"hybrid"` for `lctrl+lshift`; `"push_to_talk"` for single keys. |
 | `mic_device` | `int \| None` | `None` | Settings + Pill menu | `None` = Auto-detect (prefers Bluetooth/USB/wired headsets). |
@@ -154,7 +154,7 @@ In source runs, saved to `<repo>/config.json`. In frozen `.exe` builds, saved to
 
 ```mermaid
 flowchart LR
-    A["make_icon.py\nassets/icon.ico"] --> B["Stage runtime/cactus/\nlibcactus.dll"]
+    A["make_icon.py\nassets/icon.ico"] --> B["Stage runtime/cactus/libcactus.dll\n+ runtime/tinyasr/tinyasr.dll"]
     B --> C["PyInstaller (DFlow.spec)\ndist/DFlow/DFlow.exe"]
     C --> D["DFlow.exe --self-test\n(strict offline verification)"]
     D --> E["Inno Setup 6 (DFlow.iss)\nDFlow-Setup-X.Y.Z-Offline.exe"]
@@ -168,9 +168,9 @@ flowchart LR
 | Module | Responsibility |
 | :--- | :--- |
 | `main.py` | Offline env enforcement, DPI awareness, single-instance mutex (`Local\DFlowOfflineMutex`), `--self-test`. |
-| `app/config.py` | `AppConfig`, frozen-safe paths (`%LOCALAPPDATA%\DFlow\config.json`), bundled `libcactus.dll` detection, atomic save. |
+| `app/config.py` | `AppConfig`, frozen-safe paths (`%LOCALAPPDATA%\DFlow\config.json`), bundled `libcactus.dll` & `tinyasr.dll` detection, atomic save. |
 | `app/audio.py` | Deduplicated mic listing, `resolve_auto_mic()` (prefers Bluetooth/USB/wired headsets), 16 kHz mono RAM capture, pause chunking. |
-| `app/engines.py` | `ShrutiEngine` (`cactus-compute`) and `SraVaaniEngine` (`sherpa-onnx` INT8 NeMo TDT). |
+| `app/engines.py` | `ShrutiEngine` (`cactus-compute`), `SraVaaniEngine` (`sherpa-onnx` INT8 NeMo TDT), and `TinyASREngine` (`tinyasr.dll` C API v10 + Silero VAD + `tinypar`). |
 | `app/punctuate.py` | `OfflinePunctuator` (`onnxruntime` + `tokenizers<1.0.0`, `no_truncation()`, `cls_id=1, sep_id=1`). |
 | `app/hotkeys.py` | Passive `pynput` hybrid listener (Hold = short, 2× tap = long, `Esc` = cancel, 140 ms debounce). |
 | `app/paste.py` | Win32 `CF_UNICODETEXT` clipboard save/restore + `MapVirtualKeyW` scan codes + `AttachThreadInput` focus restore + `make_window_noactivate()`. |

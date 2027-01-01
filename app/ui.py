@@ -78,14 +78,18 @@ PREFERENCE_INFO: list[dict[str, str]] = [
         "short": "Adds . , ? : - and capitalizes English 'I' & sentences.",
         "en": (
             "Automatically adds full stops (.), commas (,), question marks (?), colons (:), "
-            "and hyphens (-) after you speak. It also capitalizes English 'I', \"I'm\", and "
-            "sentence starts while leaving Gujarati script unchanged.\n\n"
+            "and hyphens (-) after you speak with Shruti or SraVaani 1.5. It also capitalizes "
+            "English 'I', \"I'm\", and sentence starts while leaving Gujarati script unchanged.\n\n"
+            "TinyASR already includes built-in punctuation and paragraph breaks, so it skips "
+            "loading this extra model to save ~340 MB RAM.\n\n"
             "Turn OFF only if you prefer raw text without automatic symbols."
         ),
         "gu": (
-            "તમે બોલો તે પછી આપોઆપ પૂર્ણવિરામ (.), અલ્પવિરામ (,), પ્રશ્નાર્થચિહ્ન (?), "
-            "કોલન (:) અને ડેશ (-) મૂકે છે. English માં 'I', \"I'm\" અને વાક્યની શરૂઆતનો અક્ષર "
-            "Capital કરે છે; ગુજરાતી લખાણ બિલકુલ બદલાતું નથી.\n\n"
+            "Shruti અથવા SraVaani 1.5 સાથે તમે બોલો તે પછી આપોઆપ પૂર્ણવિરામ (.), અલ્પવિરામ (,), "
+            "પ્રશ્નાર્થચિહ્ન (?), કોલન (:) અને ડેશ (-) મૂકે છે. English માં 'I', \"I'm\" અને વાક્યની "
+            "શરૂઆતનો અક્ષર Capital કરે છે; ગુજરાતી લખાણ બિલકુલ બદલાતું નથી.\n\n"
+            "TinyASR માં પોતાનું built-in punctuation અને paragraph formatting આવે છે, એટલે તે "
+            "~340 MB RAM બચાવવા આ અલગ model load કરતું નથી.\n\n"
             "જો તમારે વગર symbols વાળું સાદું લખાણ જોઈતું હોય તો જ OFF કરો."
         ),
     },
@@ -303,8 +307,8 @@ class DFlowApp:
         self.root = tk.Tk()
         self.root.title(f"{APP_NAME} — {APP_TAGLINE}")
         self.root.configure(bg=BG)
-        self.root.geometry("940x680")
-        self.root.minsize(820, 580)
+        self.root.geometry("980x680")
+        self.root.minsize(880, 580)
         if APP_ICON_PATH is not None:
             try:
                 self.root.iconbitmap(str(APP_ICON_PATH))
@@ -400,7 +404,8 @@ class DFlowApp:
             self._set_visual_state("standby", "Standby · Low RAM", SLATE_DOT)
         else:
             self._ensure_engine_loading_async()
-            self._ensure_punct_loading_async()
+            if self._engine_needs_punct():
+                self._ensure_punct_loading_async()
 
         self.root.after(40, self._poll_events)
         self.root.after(70, self._tick_timer)
@@ -910,19 +915,22 @@ class DFlowApp:
         tk.Label(inner, text="Settings", bg=BG, fg=TEXT, font=(self.ui_font, 18, "bold")).pack(anchor="w")
         tk.Label(inner, text="Everything runs locally on your PC — change options anytime.", bg=BG, fg=MUTED, font=(self.ui_font, 9)).pack(anchor="w", pady=(2, 16))
 
-        # 1. Speech Engine (2 clean cards)
+        # 1. Speech Engine (3 clean cards)
         eng_card = self._card(inner, padx=18, pady=16)
         tk.Label(eng_card, text="Speech Engine", bg=CARD, fg=TEXT, font=(self.ui_font, 11, "bold")).pack(anchor="w", pady=(0, 8))
         cards_row = tk.Frame(eng_card, bg=CARD)
         cards_row.pack(fill="x")
         cards_row.columnconfigure(0, weight=1, uniform="eng")
         cards_row.columnconfigure(1, weight=1, uniform="eng")
+        cards_row.columnconfigure(2, weight=1, uniform="eng")
 
         self._eng_cards: dict[str, tuple[tk.Frame, list[tk.Widget], tk.Label]] = {}
-        for col_idx, key in enumerate(("shruti", "sravaani")):
+        eng_keys = ("shruti", "sravaani", "tinyasr")
+        for col_idx, key in enumerate(eng_keys):
             meta = ENGINE_META[key]
-            box = tk.Frame(cards_row, bg=CARD_ALT, padx=14, pady=12, cursor="hand2", highlightthickness=2, highlightbackground=BORDER)
-            box.grid(row=0, column=col_idx, sticky="nsew", padx=(0, 8) if col_idx == 0 else (8, 0))
+            box = tk.Frame(cards_row, bg=CARD_ALT, padx=12, pady=12, cursor="hand2", highlightthickness=2, highlightbackground=BORDER)
+            pad_x = (0, 6) if col_idx == 0 else ((6, 0) if col_idx == len(eng_keys) - 1 else (3, 3))
+            box.grid(row=0, column=col_idx, sticky="nsew", padx=pad_x)
             top = tk.Frame(box, bg=CARD_ALT)
             top.pack(fill="x")
             t_lbl = tk.Label(top, text=meta["label"], bg=CARD_ALT, fg=TEXT, font=(self.ui_font, 10, "bold"))
@@ -931,7 +939,7 @@ class DFlowApp:
             ck_lbl.pack(side="right")
             b_lbl = tk.Label(box, text=meta["badge"], bg=CARD_ALT, fg=MINT_DARK, font=(self.ui_font, 8, "bold"))
             b_lbl.pack(anchor="w", pady=(3, 2))
-            d_lbl = tk.Label(box, text=meta["detail"], bg=CARD_ALT, fg=MUTED, font=(self.ui_font, 8), wraplength=240, justify="left")
+            d_lbl = tk.Label(box, text=meta["detail"], bg=CARD_ALT, fg=MUTED, font=(self.ui_font, 8), wraplength=172, justify="left")
             d_lbl.pack(anchor="w")
 
             ws = [box, top, t_lbl, ck_lbl, b_lbl, d_lbl]
@@ -1108,7 +1116,8 @@ class DFlowApp:
                 self.pill.hide()
         elif key == "low_ram_standby" and not new_val and self._engine is None:
             self._ensure_engine_loading_async()
-            self._ensure_punct_loading_async()
+            if self._engine_needs_punct():
+                self._ensure_punct_loading_async()
         elif key == "keep_session_history":
             self._render_history_list()
 
@@ -1226,7 +1235,7 @@ class DFlowApp:
                 self.cfg.engine == k,
                 lambda key=k: self._select_engine_by_key(key),
             )
-            for k in ("shruti", "sravaani")
+            for k in ("shruti", "sravaani", "tinyasr")
         ]
 
         return [
@@ -1328,7 +1337,8 @@ class DFlowApp:
             self._set_visual_state("standby", "Standby · Low RAM", SLATE_DOT)
         else:
             self._ensure_engine_loading_async()
-            self._ensure_punct_loading_async()
+            if self._engine_needs_punct():
+                self._ensure_punct_loading_async()
         self._update_summary_card()
 
     def _on_hotkey_setting_change(self, _event=None) -> None:
@@ -1354,7 +1364,10 @@ class DFlowApp:
         p_ok = is_punct_model_ready()
         lines.append(f"{'✓' if p_ok else '✗'} Auto Punctuation (. , ? : -): {'Ready offline' if p_ok else 'Missing'}")
         mem_state = "Loaded" if self._engine is not None else "Standby (unloaded)"
-        p_mem = "Loaded" if (self._punct is not None and self._punct.is_loaded) else "Standby"
+        if self.cfg.engine == "tinyasr":
+            p_mem = "Built-in (TinyASR)"
+        else:
+            p_mem = "Loaded" if (self._punct is not None and self._punct.is_loaded) else "Standby"
         lines.append(f"\nMemory: Speech={mem_state} | Punctuation={p_mem}")
         lines.append(f"Models: {MODELS_DIR}")
         lines.append(f"Config: {CONFIG_PATH}")
@@ -1447,8 +1460,12 @@ class DFlowApp:
             except Exception:
                 pass
 
+    def _engine_needs_punct(self) -> bool:
+        # TinyASR includes built-in punctuation, casing, and paragraph breaks
+        return self.cfg.engine != "tinyasr" and self.cfg.auto_punctuate and is_punct_model_ready()
+
     def _ensure_punct_loading_async(self) -> None:
-        if not self.cfg.auto_punctuate or not is_punct_model_ready():
+        if not self._engine_needs_punct():
             return
         with self._punct_lock:
             if self._punct is not None or self._punct_loading:
@@ -1478,7 +1495,7 @@ class DFlowApp:
         threading.Thread(target=_worker, daemon=True).start()
 
     def _maybe_punctuate(self, text: str) -> str:
-        if not text or not self.cfg.auto_punctuate or not is_punct_model_ready():
+        if not text or not self._engine_needs_punct():
             return text
         try:
             with self._punct_lock:
@@ -1560,7 +1577,8 @@ class DFlowApp:
             need_start = not self._engine_loading
         if need_start:
             self._ensure_engine_loading_async(silent_if_recording=True)
-        self._ensure_punct_loading_async()
+        if self._engine_needs_punct():
+            self._ensure_punct_loading_async()
         self._engine_loaded_event.wait(timeout=timeout)
         with self._engine_lock:
             return self._engine
@@ -1727,9 +1745,10 @@ class DFlowApp:
             self._ready_or_standby(prefix=f"Mic error · ")
             return
 
-        # Parallel pre-warm: both ASR and auto-punctuator wake while the user speaks
+        # Parallel pre-warm: wake ASR (and external punctuator if engine doesn't include it) while speaking
         self._ensure_engine_loading_async(silent_if_recording=True)
-        self._ensure_punct_loading_async()
+        if self._engine_needs_punct():
+            self._ensure_punct_loading_async()
 
         if is_long:
             self._ensure_chunk_worker(self._session_id)

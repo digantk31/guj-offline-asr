@@ -5,12 +5,12 @@
 > Speak naturally with one hand → get punctuated Gujarati & English pasted straight at your cursor (Word, Notepad, browsers, editors).
 
 ![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11%20(64--bit)-0078D6?style=flat-square)
-![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-18181B?style=flat-square)
+![Release: v1.1.0](https://img.shields.io/badge/Release-v1.1.0-18181B?style=flat-square)
 ![Python: 3.11–3.14](https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?style=flat-square)
 ![Mode: 100% Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-10B981?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)
 
-**Download:** **[`DFlow-Setup-1.0.0-Offline.exe` (~688 MB)](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.0.0)** — one-click Windows installer (no Python, no admin prompt, no internet needed after download).
+**Download:** **[`DFlow-Setup-1.1.0-Offline.exe` (~727 MB)](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.1.0)** — one-click Windows installer (no Python, no admin prompt, no internet needed after download).
 
 ---
 
@@ -20,7 +20,7 @@
 - **Automatic offline punctuation & English casing** (`.`, `,`, `?`, `:`, `-`, capital `I`, sentence starts, `I'm`).
 - **Warm-white modern desktop UI** inspired by Wispr Flow with **3 clean sidebar views**:
   - **Home** — *Today's Dictations* timeline (**ON by default**, RAM-only, search, one-click Copy & Paste) + summary card.
-  - **Settings** — visual Speech Engine cards (`Shruti` / `SraVaani 1.5`), **Auto-detect Microphone** (prefers Bluetooth / USB / wired headset), shortcut picker, and **5 clean ON/OFF switches** with **English + ગુજરાતી `?` help popups**.
+  - **Settings** — visual Speech Engine cards (`Shruti` / `SraVaani 1.5` / `TinyASR`), **Auto-detect Microphone** (prefers Bluetooth / USB / wired headset), shortcut picker, and **5 clean ON/OFF switches** with **English + ગુજરાતી `?` help popups**.
   - **Guide & Privacy (`મદદ અને પ્રાઇવસી`)** — plain bilingual handbook & Microsoft Word privacy checklist.
 - **Single sleek floating mic pill** (`WS_EX_NOACTIVATE` — never steals focus from Word) with **3 magnetic snap zones** (**Left**, **Right**, **Bottom** — flips horizontal at bottom!) and a clean white popup menu showing **`Mic in use:`**.
 - **Zero-conflict one-handed shortcuts** — no `Alt` menu-bar hijack, no `Ctrl+Space` Word reset, no `Ctrl+Shift+X` Strikethrough clash, no Claude `Ctrl+Alt+Space` clash.
@@ -36,11 +36,13 @@
 flowchart LR
     A["Microphone\n(Auto-detect BT/USB/Wired\n16 kHz Mono, RAM only)"] --> B["Hybrid Hotkey\nor Floating Pill"]
     B --> C{"Speech Engine\n(Local CPU)"}
-    C -->|"Fast / Gujlish"| D["Shruti Gujarati\n(28 MB, Cactus)"]
-    C -->|"Pure Gujarati"| E["SraVaani 1.5\n(479 MB, sherpa-onnx)"]
+    C -->|"Fast / Gujlish"| D["Shruti Gujarati\n(28.4 MB, Cactus)"]
+    C -->|"Pure Gujarati"| E["SraVaani 1.5\n(479.4 MB, sherpa-onnx)"]
+    C -->|"Tiny / Built-in Punct"| T["TinyASR (Telegram)\n(43.7 MB, tinyasr.dll)"]
     D --> F["Auto Punctuation\n(mmBERT INT8 ONNX)"]
     E --> F
-    F --> G["UTF-16 Clipboard\nSave -> Ctrl+V -> Restore"]
+    T --> G["UTF-16 Clipboard\nSave -> Ctrl+V -> Restore"]
+    F --> G
     G --> H["Microsoft Word\nor Active App"]
 ```
 
@@ -51,10 +53,10 @@ For full technical diagrams (hotkey state machine, Low-RAM standby lifecycle, pa
 ## Quick Start
 
 ### Option 1 — One-Click Windows Installer (Easiest, Like Wispr Flow)
-Download **`DFlow-Setup-1.0.0-Offline.exe`** (~688 MB) from **[Release `v1.0.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.0.0)** (or run your local build at `installer\output\DFlow-Setup-1.0.0-Offline.exe`).
+Download **`DFlow-Setup-1.1.0-Offline.exe`** from **[Release `v1.1.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.1.0)** (or run your local build at `installer\output\DFlow-Setup-1.1.0-Offline.exe`).
 - **No Python, no pip, no admin prompt, and no internet required.**
 - Installs per-user into `%LOCALAPPDATA%\Programs\DFlow` with Desktop, Start Menu, and optional Windows Startup shortcuts, plus clean uninstall via Windows *Settings → Apps*.
-- Includes all 3 offline models + bundled `libcactus.dll`.
+- Includes all 4 offline models (`Shruti`, `SraVaani 1.5`, `TinyASR`, `Horizon Punctuation`) + bundled `libcactus.dll` & `tinyasr.dll`.
 - *(Unsigned community build: if Windows SmartScreen prompts, click **More info → Run anyway**.)*
 
 ### Option 2 — Run from Source
@@ -64,8 +66,8 @@ Download **`DFlow-Setup-1.0.0-Offline.exe`** (~688 MB) from **[Release `v1.0.0`]
 
 ### Option 3 — Fresh Developer Setup
 1. Install **Python 3.11–3.14 (64-bit)** with **"Add python.exe to PATH"** checked.
-2. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~797 MB of local models, caches Shruti's native runtime, and runs the offline smoke test).
-3. To rebuild the standalone `.exe` installer yourself: run `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.0.0`.
+2. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~840 MB of local models, caches Shruti's native runtime, and runs the offline smoke test).
+3. To rebuild the standalone `.exe` installer yourself: run `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.1.0` (with `runtime\tinyasr\tinyasr.dll` staged).
 
 See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, slim vs offline installers, and Windows Firewall hardening.
 
@@ -93,12 +95,13 @@ See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, slim v
 | **Minimum** | Windows 10/11 (64-bit) | 4-core x64 CPU | 4 GB (8 GB recommended with Word) | 1.5 GB free | None (CPU-only) |
 | **Recommended** | Windows 11 (64-bit) | 6–8 core CPU (Ryzen 5/7, Core i5/i7) | 8–16 GB | 2 GB free | None needed |
 
-**Measured Footprint (Ryzen 7 5700U, 15.4 GB RAM, CPU-only):**
-- Disk: **~1.05 GB source** (`models/` **796.7 MB** + `.venv/` **250.6 MB**); installer **~688 MB** compressed.
-- RAM: **~68–101 MB** in Standby → **~119 MB** with Shruti loaded → **~442 MB** with Auto Punctuation active → drops back to **~104 MB** after 10-minute idle unload.
-- Speed: **~1.16 s** cold wake after 3 s speech (parallel pre-warm of ASR + punctuator); **~60 ms** warm per sentence (`Shruti` ~10 ms for 3 s audio, punctuator ~40–60 ms).
+**Measured Local Engine Benchmark (10.55 s offline English TTS clip, 4 CPU threads, isolated processes):**
+- **`Shruti`** (28.36 MB disk): load **615 ms** · RAM **+64.0 MB** (94.3 MB total; native DLL retains in-process) · warm transcribe **424 ms** *(25× RT)* · needs external punctuator (+288.75 MB disk / +~340 MB RAM).
+- **`SraVaani 1.5`** (479.41 MB disk): load **3.93 s** · RAM **+541.4 MB** (571.7 MB total; unloads to 73.9 MB) · warm transcribe **3.37 s** *(3.1× RT)* · needs external punctuator.
+- **`TinyASR` (`lang="gu"`)** (43.68 MB disk incl. Silero VAD + `tinypar`): load **457 ms** · RAM **+66.6 MB** (96.7 MB total; unloads cleanly to **47.7 MB**) · warm transcribe **978 ms** *(10.8× RT)* · **built-in punctuation & paragraph formatting** (no external punctuator loaded!).
+- White-noise check (2 s): all 3 engines returned `""` (no hallucinations).
 
----
+> **Honest caveat on TinyASR:** On the synthetic English test clip, `TinyASR` formatted punctuation/casing cleanly (`Hello, what are you doing today? ...`) but turned `10:30 AM` into `103 AM` and `rupees` into `rupies`. Community Indic reports also flag occasional word skipping on mixed-language clips and sensitivity to background chatter. Compare all 3 engines on your own Gujarati voice in Word before picking a permanent default.
 
 ## Included Open-Source Models
 
@@ -106,7 +109,8 @@ See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, slim v
 | :--- | :--- | :--- | ---: | :--- |
 | **Gujarati + Gujlish ASR** | [`udgamlabs/shruti-gujarati`](https://huggingface.co/udgamlabs/shruti-gujarati) | Apache-2.0 | 28.4 MB | Ultra-fast; writes English words in Latin script inside Gujarati sentences |
 | **Pure Gujarati ASR** | [`ARTPARK-IISc/SraVaani-1.5`](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5) via [`SumanthBolle/SraVaani-1.5-sherpa-onnx-int8`](https://huggingface.co/SumanthBolle/SraVaani-1.5-sherpa-onnx-int8) | MIT | 479.4 MB | SHA-256 verified; supports optional `hotwords` via `config.json` |
-| **Auto Punctuation & Casing** | [`Horizon-Labs/punctuation-restoration-small`](https://huggingface.co/Horizon-Labs/punctuation-restoration-small) (INT8 ONNX) | Apache-2.0 | 288.9 MB | 88 languages including Gujarati & English (`. , ? : -`) |
+| **Tiny Gujarati ASR + Punct** | [`TelegramMessenger/TinyASR`](https://huggingface.co/TelegramMessenger/TinyASR) (`gu-bn-pa-si-or-as` + Silero VAD + `tinypar`) | Apache-2.0 | 43.7 MB | Built-in punctuation, capitalization, timestamps, paragraphs & context biasing (`tinyasr.dll` C API v10) |
+| **Auto Punctuation & Casing** | [`Horizon-Labs/punctuation-restoration-small`](https://huggingface.co/Horizon-Labs/punctuation-restoration-small) (INT8 ONNX) | Apache-2.0 | 288.8 MB | 88 languages including Gujarati & English (`. , ? : -`); skipped automatically when using `TinyASR` |
 
 ---
 
@@ -132,7 +136,7 @@ guj-offline-asr/
 ├── app/
 │   ├── config.py                  # Offline env enforcement + AppConfig (DFlow paths)
 │   ├── audio.py                   # Auto-detect mic + in-memory 16 kHz recorder & pause chunker
-│   ├── engines.py                 # Shruti Gujarati & SraVaani 1.5 wrappers
+│   ├── engines.py                 # Shruti Gujarati, SraVaani 1.5 & TinyASR (tinyasr.dll) wrappers
 │   ├── punctuate.py               # Offline ONNX multilingual punctuator + English casing
 │   ├── hotkeys.py                 # Hybrid global hotkey hook (Hold + 2× tap, 140 ms debounce)
 │   ├── paste.py                   # Win32 UTF-16 clipboard paste + WS_EX_NOACTIVATE

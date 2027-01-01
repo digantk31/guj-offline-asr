@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.1.0",
     [switch]$Slim,
     [switch]$SkipSelfTest
 )
@@ -27,7 +27,7 @@ Write-Host "=== [1/5] Generating app icon (assets\icon.ico) ===" -ForegroundColo
 & $Py "$PSScriptRoot\make_icon.py"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "=== [2/5] Staging standalone Cactus native DLL ===" -ForegroundColor Cyan
+Write-Host "=== [2/5] Staging native DLLs (libcactus.dll + tinyasr.dll) ===" -ForegroundColor Cyan
 $CactusDstDir = Join-Path $Root "runtime\cactus"
 New-Item -ItemType Directory -Force -Path $CactusDstDir | Out-Null
 $env:CACTUS_TELEMETRY = "0"
@@ -38,6 +38,12 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $CactusDll)) {
 }
 Copy-Item -Force $CactusDll (Join-Path $CactusDstDir "libcactus.dll")
 Write-Host "  Staged libcactus.dll from $CactusDll"
+
+$TinyAsrDll = Join-Path $Root "runtime\tinyasr\tinyasr.dll"
+if (-not (Test-Path $TinyAsrDll)) {
+    throw "Missing $TinyAsrDll. Build dkaraush/tinyasr with 'cargo build --release --features c-api' (cdylib) and copy tinyasr.dll there."
+}
+Write-Host "  Found staged tinyasr.dll ($TinyAsrDll)"
 
 Write-Host "=== [3/5] Building frozen executable with PyInstaller ===" -ForegroundColor Cyan
 Remove-Item -Recurse -Force (Join-Path $Root "build"), (Join-Path $Root "dist\DFlow") -ErrorAction SilentlyContinue

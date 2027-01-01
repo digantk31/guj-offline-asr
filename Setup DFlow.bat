@@ -36,7 +36,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [3/4] Downloading local offline models (~797 MB total) ...
+echo [3/4] Downloading local offline models (~840 MB total) ...
 set HF_HUB_DISABLE_TELEMETRY=1
 set CACTUS_TELEMETRY=0
 set NEEDLE_TELEMETRY=0

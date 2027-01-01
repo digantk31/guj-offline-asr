@@ -25,7 +25,7 @@ enforce_offline_env()
 from pynput import keyboard
 
 from app.audio import SAMPLE_RATE, AudioRecorder, resolve_effective_mic
-from app.engines import get_engine_availability
+from app.engines import TinyASREngine, _join_tinyasr_words, get_engine_availability
 from app.hotkeys import GlobalHotkeyManager
 from app.paste import GWL_EXSTYLE, WS_EX_NOACTIVATE, get_clipboard_text, get_window_hwnd, set_clipboard_text
 from app.punctuate import OfflinePunctuator, is_punct_model_ready
@@ -169,9 +169,39 @@ def test_punctuation_and_long_chunks() -> None:
     print("[PASS] Offline punctuation, casing, numbers & >512-token chapters")
 
 
+def test_tinyasr_engine() -> None:
+    avail = get_engine_availability()
+    assert avail["tinyasr"][0], f"TinyASR missing: {avail['tinyasr']}"
+
+    joined = _join_tinyasr_words(
+        [
+            {"text": "Hello,", "start": 0.0, "end": 0.4},
+            {"text": "તમે", "start": 0.4, "end": 0.7},
+            {"text": "કેમ", "start": 0.7, "end": 1.0},
+            {"text": "છો?", "start": 1.0, "end": 1.3},
+            {"text": "\n\n", "start": 1.3, "end": 1.3, "join": True},
+            {"text": "હું", "start": 1.4, "end": 1.6},
+            {"text": "મજામાં", "start": 1.6, "end": 2.0},
+            {"text": "છું.", "start": 2.0, "end": 2.2},
+        ]
+    )
+    assert joined == "Hello, તમે કેમ છો?\n\nહું મજામાં છું.", f"Bad word join: {joined!r}"
+
+    eng = TinyASREngine(num_threads=2, hotwords=["Dinesh", "Ahmedabad"])
+    eng.load()
+    try:
+        assert eng.version >= 10, f"Unexpected TinyASR version: {eng.version}"
+        assert any(l.lower() == "gu" for l in eng.languages), f"'gu' missing from {eng.languages}"
+        out = eng.transcribe(np.zeros(16000 * 2, dtype=np.float32))
+        assert out == "", f"Expected empty string for silence, got {out!r}"
+        print(f"[PASS] TinyASR engine (API v{eng.version}, langs={eng.languages}, silence OK)")
+    finally:
+        eng.close()
+
+
 def test_ui_pill_and_snap_zones() -> None:
     avail = get_engine_availability()
-    assert avail["sravaani"][0] and avail["shruti"][0], f"Missing models: {avail}"
+    assert avail["sravaani"][0] and avail["shruti"][0] and avail["tinyasr"][0], f"Missing models: {avail}"
     assert len(PREFERENCE_INFO) == 5, f"Expected 5 Settings toggles, got {len(PREFERENCE_INFO)}"
 
     app = DFlowApp()
@@ -231,6 +261,7 @@ def main() -> int:
     test_audio_and_autodetect()
     test_clipboard_unicode()
     test_punctuation_and_long_chunks()
+    test_tinyasr_engine()
     test_ui_pill_and_snap_zones()
     print("\nAll DFlow offline smoke tests passed!")
     return 0

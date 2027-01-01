@@ -9,8 +9,10 @@ Models:
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -20,6 +22,7 @@ BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
 SRAVAANI_DIR = MODELS_DIR / "sravaani-1.5-int8"
 SHRUTI_DIR = MODELS_DIR / "shruti-gujarati"
+TINYASR_DIR = MODELS_DIR / "tinyasr-gu"
 PUNCT_DIR = MODELS_DIR / "punct-multilang-int8"
 
 SRAVAANI_REPO = "SumanthBolle/SraVaani-1.5-sherpa-onnx-int8"
@@ -36,6 +39,13 @@ SHRUTI_FILES = ["shruti-gujarati.cact", "config.json"]
 
 PUNCT_REPO = "Horizon-Labs/punctuation-restoration-small"
 PUNCT_FILES = ["config.json", "tokenizer.json", "special_tokens_map.json", "onnx/model_quantized.onnx"]
+
+TINYASR_REPO = "TelegramMessenger/TinyASR"
+TINYASR_FILES: list[tuple[str, str]] = [
+    ("models/gu-bn-pa-si-or-as.tzf.gz", "gu-bn-pa-si-or-as.tzf"),
+    ("models/silero_vad.onnx.gz", "silero_vad.onnx"),
+    ("models/tinypar.tpar.gz", "tinypar.tpar"),
+]
 
 
 def sha256_file(path: Path) -> str:
@@ -103,6 +113,33 @@ def download_punct() -> None:
         print(f"  Downloaded {fname} ({mb:.2f} MB)")
 
 
+def download_tinyasr() -> None:
+    TINYASR_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"[4/5] Downloading Telegram TinyASR Gujarati pack (Apache-2.0, ~39 MB gz) -> {TINYASR_DIR}")
+    for remote_gz, local_name in TINYASR_FILES:
+        dest = TINYASR_DIR / local_name
+        if dest.exists() and dest.stat().st_size > 0:
+            print(f"  OK (cached): {local_name}")
+            continue
+        print(f"  Fetching {remote_gz} ...")
+        gz_path = Path(
+            hf_hub_download(
+                repo_id=TINYASR_REPO,
+                filename=remote_gz,
+                local_dir=str(TINYASR_DIR / "_gz"),
+            )
+        )
+        tmp = dest.with_suffix(dest.suffix + ".tmp")
+        with gzip.open(gz_path, "rb") as fin, tmp.open("wb") as fout:
+            shutil.copyfileobj(fin, fout)
+        tmp.replace(dest)
+        mb = dest.stat().st_size / (1024 * 1024)
+        print(f"  Extracted {local_name} ({mb:.2f} MB)")
+    gz_dir = TINYASR_DIR / "_gz"
+    if gz_dir.exists():
+        shutil.rmtree(gz_dir, ignore_errors=True)
+
+
 def warmup_shruti_runtime() -> None:
     """Cache cactus-compute's native engine binary locally once so offline mode works right away."""
     os.environ["CACTUS_TELEMETRY"] = "0"
@@ -111,7 +148,7 @@ def warmup_shruti_runtime() -> None:
     if not weights.exists():
         return
     try:
-        print("[4/4] Caching Shruti native runtime locally (telemetry disabled) ...")
+        print("[5/5] Caching Shruti native runtime locally (telemetry disabled) ...")
         import cactus
 
         model = cactus.Whistle(str(weights))
@@ -129,6 +166,7 @@ def main() -> int:
     download_sravaani()
     download_shruti()
     download_punct()
+    download_tinyasr()
     warmup_shruti_runtime()
     print("\nAll offline models are downloaded and verified inside:", MODELS_DIR)
     print("From this point on, DFlow runs 100% offline with zero internet needed.")

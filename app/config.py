@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 APP_NAME = "DFlow"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_TAGLINE = "Offline Gujarati & English Voice"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
@@ -23,6 +23,7 @@ CONFIG_PATH = DATA_DIR / "config.json"
 
 SRAVAANI_DIR = MODELS_DIR / "sravaani-1.5-int8"
 SHRUTI_DIR = MODELS_DIR / "shruti-gujarati"
+TINYASR_DIR = MODELS_DIR / "tinyasr-gu"
 PUNCT_DIR = MODELS_DIR / "punct-multilang-int8"
 
 
@@ -66,11 +67,14 @@ def enforce_offline_env() -> None:
     bundled_cactus = _find_bundled_asset("runtime/cactus/libcactus.dll")
     if bundled_cactus is not None:
         os.environ.setdefault("CACTUS_LIB_PATH", str(bundled_cactus))
+    bundled_tinyasr = _find_bundled_asset("runtime/tinyasr/tinyasr.dll")
+    if bundled_tinyasr is not None:
+        os.environ.setdefault("TINYASR_LIB_PATH", str(bundled_tinyasr))
 
 
 @dataclass
 class AppConfig:
-    engine: str = "shruti"  # "shruti" | "sravaani"
+    engine: str = "shruti"  # "shruti" | "sravaani" | "tinyasr"
     hotkey: str = "lctrl+lshift"
     mode: str = "hybrid"  # "hybrid" | "push_to_talk" | "toggle"
     mic_device: int | None = None  # None = Auto-detect
@@ -105,7 +109,7 @@ def load_config() -> AppConfig:
         raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         valid = {k: v for k, v in raw.items() if k in AppConfig.__dataclass_fields__}
         cfg = AppConfig(**valid)
-        if cfg.engine not in ("sravaani", "shruti"):
+        if cfg.engine not in ("sravaani", "shruti", "tinyasr"):
             cfg.engine = "shruti"
         if cfg.hotkey not in HOTKEY_PRESETS:
             cfg.hotkey = "lctrl+lshift"

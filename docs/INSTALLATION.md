@@ -11,12 +11,12 @@
 
 ## Option 0 — Standalone Windows Installer (Recommended for Writers)
 
-Download **`DFlow-Setup-1.0.0-Offline.exe`** (~688 MB) from **[GitHub Release `v1.0.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.0.0)** (or use your local build at `installer\output\DFlow-Setup-1.0.0-Offline.exe`).
+Download **`DFlow-Setup-1.1.0-Offline.exe`** (~727 MB) from **[GitHub Release `v1.1.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.1.0)** (or use your local build at `installer\output\DFlow-Setup-1.1.0-Offline.exe`).
 *(If the repository is private, invite your friend as a collaborator or share the `.exe` directly via USB / Drive.)*
 
 - **No Python, no pip, no internet, and no admin/UAC prompt.**
 - Installs per-user into `%LOCALAPPDATA%\Programs\DFlow`.
-- Bundles all 3 offline models + native runtimes (`libcactus.dll`, `sherpa-onnx`, `onnxruntime`, PortAudio).
+- Bundles all 4 offline models (`Shruti`, `SraVaani 1.5`, `TinyASR`, `Horizon Punctuation`) + native runtimes (`libcactus.dll`, `tinyasr.dll`, `sherpa-onnx`, `onnxruntime`, PortAudio).
 - Stores preferences in `%LOCALAPPDATA%\DFlow\config.json` (preserved across upgrades).
 - Adds Start Menu shortcut, optional **Desktop shortcut**, optional **Start on Windows sign-in** (Low-RAM Standby), and clean removal via **Windows Settings → Installed apps**.
 
@@ -27,10 +27,10 @@ Requires **Inno Setup 6** (`winget install JRSoftware.InnoSetup`) and **PyInstal
 
 ```powershell
 # Full offline installer (includes all models)
-powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.1.0
 
 # Slim installer (excludes models/ folder)
-powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.0.0 -Slim
+powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.1.0 -Slim
 ```
 
 ---
@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 
 ## Option A — One-Click Source Setup (Developers)
 
 1. Install **Python 3.11–3.14 (64-bit)** with **"Add python.exe to PATH"** checked.
-2. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~797 MB models, caches Shruti's native runtime DLL, and runs `tests\smoke_test.py`).
+2. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~840 MB models, caches Shruti's native runtime DLL, and runs `tests\smoke_test.py`).
 3. Turn off Wi-Fi and double-click **`Start DFlow.bat`**.
 
 ---
@@ -84,5 +84,5 @@ $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"
 
 - **Upgrading:** Run the newer `DFlow-Setup-<version>-Offline.exe` right over the existing installation. Your settings in `%LOCALAPPDATA%\DFlow\config.json` are preserved automatically.
 - **Icon cache note:** If you rebuild an installer with the *exact same filename* and Windows Explorer shows the old icon, press **`F5`** or run `ie4uinit.exe -show`.
-- **Air-gapped PC transfer:** Copy `DFlow-Setup-1.0.0-Offline.exe` onto a USB drive — no internet connection or Python installation is ever required on the target machine.
+- **Air-gapped PC transfer:** Copy `DFlow-Setup-1.1.0-Offline.exe` onto a USB drive — no internet connection or Python installation is ever required on the target machine.
 - **Uninstalling:** Quit DFlow (`pill ⋯ menu → Quit DFlow`), then remove **DFlow** from **Windows Settings → Apps → Installed apps** (and optionally delete `%LOCALAPPDATA%\DFlow` to remove preferences).
