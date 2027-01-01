@@ -160,7 +160,7 @@ guj-offline-asr/
 ## Known Limitations
 
 - **Unsigned installer:** Windows SmartScreen may warn once on first run (*More info → Run anyway*).
-- **Rare proper nouns & spoken fillers:** Small on-device models can occasionally mishear uncommon names (e.g., `દિગંત`) or transcribe fillers (`"હમ્મ"`). Switch to **SraVaani 1.5** for formal Gujarati prose, or power users can optionally list `hotwords` in `config.json`.
+- **Rare proper nouns & spoken fillers:** Small on-device models can occasionally mishear uncommon names or transcribe fillers (`"હમ્મ"`). Switch to **SraVaani 1.5** for formal Gujarati prose, or power users can optionally list `hotwords` in `config.json`.
 - **Cactus native DLL memory:** Unloading `Shruti` frees Python references, while the native C DLL retains its ~51 MB allocation inside the process. `OfflinePunctuator` (~340 MB) and `SraVaani 1.5` unload back to OS memory cleanly.
 - **Windows only (for now):** Relies on Win32 `CF_UNICODETEXT`, `SendInput`, and `WS_EX_NOACTIVATE`.
 

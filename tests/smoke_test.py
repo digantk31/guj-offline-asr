@@ -243,7 +243,7 @@ def test_ui_pill_and_snap_zones() -> None:
     app.pill.menu.close()
 
     # Exercise all 3 sidebar pages + history entry render
-    app._append_history("Hello, મારું નામ દિગંત છે. કેમ છો?")
+    app._append_history("Hello, મારું નામ મહેશ છે. કેમ છો?")
     for page in ("home", "settings", "guide", "home"):
         app._show_page(page)
         app.root.update()

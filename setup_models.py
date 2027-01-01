@@ -35,16 +35,24 @@ SRAVAANI_FILES: dict[str, str] = {
 }
 
 SHRUTI_REPO = "udgamlabs/shruti-gujarati"
-SHRUTI_FILES = ["shruti-gujarati.cact", "config.json"]
+SHRUTI_FILES: dict[str, str] = {
+    "shruti-gujarati.cact": "23fd52c8edb36b24383c70b82d6dd21bfa7b070ca1606b15510e75bbf3822e1f",
+    "config.json": "ed460254030017fd61f81e7d751e47503eea4d13d7d95d55e6161313112cf34a",
+}
 
 PUNCT_REPO = "Horizon-Labs/punctuation-restoration-small"
-PUNCT_FILES = ["config.json", "tokenizer.json", "special_tokens_map.json", "onnx/model_quantized.onnx"]
+PUNCT_FILES: dict[str, str] = {
+    "config.json": "b55927e786501482731accad4cd375b5cb0fe91366619b8dd27b6239302cdd51",
+    "tokenizer.json": "f34b44a6dc8a0eef651bfa10e8325057530152606a69d9c3b6ae02efb1558f0a",
+    "special_tokens_map.json": "baec30ea10906f16adb8c18af7a34023002c1746542612b8b41c9f09e1351351",
+    "onnx/model_quantized.onnx": "5679870be92c7fa47c9be9b2872fac389ef28d43d2c33f35e1315b93a82f4ace",
+}
 
 TINYASR_REPO = "TelegramMessenger/TinyASR"
-TINYASR_FILES: list[tuple[str, str]] = [
-    ("models/gu-bn-pa-si-or-as.tzf.gz", "gu-bn-pa-si-or-as.tzf"),
-    ("models/silero_vad.onnx.gz", "silero_vad.onnx"),
-    ("models/tinypar.tpar.gz", "tinypar.tpar"),
+TINYASR_FILES: list[tuple[str, str, str]] = [
+    ("models/gu-bn-pa-si-or-as.tzf.gz", "gu-bn-pa-si-or-as.tzf", "51e11a0bd0b8f4d5ca1f5fd30211fb9f5f06e9de6a19a7a14af079e7c96bbab1"),
+    ("models/silero_vad.onnx.gz", "silero_vad.onnx", "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"),
+    ("models/tinypar.tpar.gz", "tinypar.tpar", "0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9"),
 ]
 
 
@@ -58,7 +66,7 @@ def sha256_file(path: Path) -> str:
 
 def download_sravaani() -> None:
     SRAVAANI_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"[1/2] Downloading SraVaani 1.5 (MIT, ~502 MB) -> {SRAVAANI_DIR}")
+    print(f"[1/5] Downloading SraVaani 1.5 (MIT, ~502 MB) -> {SRAVAANI_DIR}")
     for fname, expected in SRAVAANI_FILES.items():
         dest = SRAVAANI_DIR / fname
         if dest.exists() and sha256_file(dest) == expected:
@@ -79,10 +87,10 @@ def download_sravaani() -> None:
 
 def download_shruti() -> None:
     SHRUTI_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"[2/2] Downloading Shruti Gujarati (Apache-2.0, ~30 MB) -> {SHRUTI_DIR}")
-    for fname in SHRUTI_FILES:
+    print(f"[2/5] Downloading Shruti Gujarati (Apache-2.0, ~30 MB) -> {SHRUTI_DIR}")
+    for fname, expected in SHRUTI_FILES.items():
         dest = SHRUTI_DIR / fname
-        if dest.exists() and dest.stat().st_size > 0:
+        if dest.exists() and sha256_file(dest) == expected:
             print(f"  OK (cached): {fname}")
             continue
         print(f"  Fetching {fname} ...")
@@ -91,16 +99,19 @@ def download_shruti() -> None:
             filename=fname,
             local_dir=str(SHRUTI_DIR),
         )
+        actual = sha256_file(dest)
+        if actual != expected:
+            raise RuntimeError(f"SHA-256 mismatch for {fname}: got {actual}, expected {expected}")
         mb = dest.stat().st_size / (1024 * 1024)
-        print(f"  Downloaded {fname} ({mb:.2f} MB)")
+        print(f"  Verified {fname} ({mb:.2f} MB)")
 
 
 def download_punct() -> None:
     PUNCT_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"[3/3] Downloading Multilingual Punctuation INT8 (Apache-2.0, ~256 MB) -> {PUNCT_DIR}")
-    for fname in PUNCT_FILES:
+    print(f"[3/5] Downloading Multilingual Punctuation INT8 (Apache-2.0, ~289 MB) -> {PUNCT_DIR}")
+    for fname, expected in PUNCT_FILES.items():
         dest = PUNCT_DIR / fname
-        if dest.exists() and dest.stat().st_size > 0:
+        if dest.exists() and sha256_file(dest) == expected:
             print(f"  OK (cached): {fname}")
             continue
         print(f"  Fetching {fname} ...")
@@ -109,16 +120,19 @@ def download_punct() -> None:
             filename=fname,
             local_dir=str(PUNCT_DIR),
         )
+        actual = sha256_file(dest)
+        if actual != expected:
+            raise RuntimeError(f"SHA-256 mismatch for {fname}: got {actual}, expected {expected}")
         mb = dest.stat().st_size / (1024 * 1024)
-        print(f"  Downloaded {fname} ({mb:.2f} MB)")
+        print(f"  Verified {fname} ({mb:.2f} MB)")
 
 
 def download_tinyasr() -> None:
     TINYASR_DIR.mkdir(parents=True, exist_ok=True)
     print(f"[4/5] Downloading Telegram TinyASR Gujarati pack (Apache-2.0, ~39 MB gz) -> {TINYASR_DIR}")
-    for remote_gz, local_name in TINYASR_FILES:
+    for remote_gz, local_name, expected in TINYASR_FILES:
         dest = TINYASR_DIR / local_name
-        if dest.exists() and dest.stat().st_size > 0:
+        if dest.exists() and sha256_file(dest) == expected:
             print(f"  OK (cached): {local_name}")
             continue
         print(f"  Fetching {remote_gz} ...")
@@ -132,9 +146,13 @@ def download_tinyasr() -> None:
         tmp = dest.with_suffix(dest.suffix + ".tmp")
         with gzip.open(gz_path, "rb") as fin, tmp.open("wb") as fout:
             shutil.copyfileobj(fin, fout)
+        actual = sha256_file(tmp)
+        if actual != expected:
+            tmp.unlink(missing_ok=True)
+            raise RuntimeError(f"SHA-256 mismatch for {local_name}: got {actual}, expected {expected}")
         tmp.replace(dest)
         mb = dest.stat().st_size / (1024 * 1024)
-        print(f"  Extracted {local_name} ({mb:.2f} MB)")
+        print(f"  Verified {local_name} ({mb:.2f} MB)")
     gz_dir = TINYASR_DIR / "_gz"
     if gz_dir.exists():
         shutil.rmtree(gz_dir, ignore_errors=True)

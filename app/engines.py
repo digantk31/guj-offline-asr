@@ -135,8 +135,17 @@ class SraVaaniEngine:
                 hotwords_score=self._hotwords_score,
             )
 
-        with self._lock:
-            self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(**kwargs)
+        try:
+            with self._lock:
+                self._recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(**kwargs)
+        except Exception:
+            if self._hotwords_file and self._hotwords_file.exists():
+                try:
+                    self._hotwords_file.unlink()
+                except OSError:
+                    pass
+                self._hotwords_file = None
+            raise
 
     def transcribe(self, audio: np.ndarray) -> str:
         if audio.size == 0:
