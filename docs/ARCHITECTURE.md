@@ -184,4 +184,5 @@ flowchart LR
 - **Zero network calls at runtime:** `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `HF_HUB_DISABLE_TELEMETRY=1`, `CACTUS_TELEMETRY=0`, `NEEDLE_TELEMETRY=0`, `DO_NOT_TRACK=1` set before any ML import.
 - **No disk persistence of user content:** Audio stays strictly in RAM; *Today's Dictations* history lives in RAM only and clears on exit. Only app settings (`config.json`) persist on disk.
 - **OS-level lock (optional):** Block `DFlow.exe` (or `.venv\Scripts\pythonw.exe`) in Windows Firewall Outbound Rules.
+- **Supply-chain integrity & attribution:** `setup_models.py` pins and verifies SHA-256 hashes for all 14 offline model files across `Shruti`, `SraVaani 1.5`, `TinyASR`, and `Horizon Punctuation`. Third-party licenses, modification notices, and trademark disclaimers are tracked in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) and [`LICENSES/`](../LICENSES/).
 - **Session cancellation guarantee:** Incrementing `self._session_id` invalidates any in-flight chunk or final transcription before it can touch the clipboard or UI.

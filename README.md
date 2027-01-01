@@ -66,8 +66,9 @@ Download **`DFlow-Setup-1.1.0-Offline.exe`** from **[Release `v1.1.0`](https://g
 
 ### Option 3 — Fresh Developer Setup
 1. Install **Python 3.11–3.14 (64-bit)** with **"Add python.exe to PATH"** checked.
-2. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~840 MB of local models, caches Shruti's native runtime, and runs the offline smoke test).
-3. To rebuild the standalone `.exe` installer yourself: run `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.1.0` (with `runtime\tinyasr\tinyasr.dll` staged).
+2. Stage `runtime\tinyasr\tinyasr.dll` once (see **[Building `tinyasr.dll` from Source](docs/INSTALLATION.md#building-tinyasrdll-from-source)** — already bundled in the `.exe` installer).
+3. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~840 MB of local models with SHA-256 checks, caches Shruti's native runtime, and runs the offline smoke test).
+4. To rebuild the standalone `.exe` installer yourself: run `powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 1.1.0`.
 
 See **[docs/INSTALLATION.md](docs/INSTALLATION.md)** for manual commands, slim vs offline installers, and Windows Firewall hardening.
 

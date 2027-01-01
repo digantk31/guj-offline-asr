@@ -6,7 +6,7 @@ A simple daily handbook for using **DFlow** (`guj-offline-asr`) with **Microsoft
 
 ## Daily Workflow
 
-1. Download **`DFlow-Setup-1.1.0-Offline.exe`** from **[Release `v1.1.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.1.0)**, install once, and launch **DFlow** from the Desktop shortcut (or `Start DFlow.bat` when running from source).
+1. Download **`DFlow-Setup-1.1.0-Offline.exe`** (~727 MB) from **[Release `v1.1.0`](https://github.com/digantk31/guj-offline-asr/releases/tag/v1.1.0)**, install once, and launch **DFlow** from the Desktop shortcut (or `Start DFlow.bat` when running from source).
    - A single clean **floating mic pill** appears docked on the edge of your screen (slate dot = **Low-RAM Standby**, ~0% CPU).
 2. Click inside **Microsoft Word**, pick a Unicode Gujarati font (**`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**), and place your cursor.
 3. Speak naturally:
@@ -66,4 +66,5 @@ Click the **`?`** circle beside any toggle in **Settings** to read a plain expla
 | **Boxes or garbled Gujarati in Word** | Switch Word's font to **`Nirmala UI`**, **`Shruti`**, or **`Noto Sans Gujarati`**. |
 | **First dictation after 10 min idle takes ~1 s** | Normal — Low-RAM Standby wakes both models in parallel while you speak. Turn off **Low-RAM standby** for zero cold delay. |
 | **Pill disappeared** | Right-click **DFlow** in the Windows system tray (`^` near clock) → **Show Floating Pill**. |
+| **TinyASR miswrites numbers (e.g., `10:30`) or drops words in noisy rooms** | Expected trade-off of a compact INT4 model. Switch to **Shruti** (mixed Gujlish) or **SraVaani 1.5** (formal Gujarati / hotwords). |
 | **SmartScreen prompt on install** | Unsigned community build — click **More info → Run anyway**. |

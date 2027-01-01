@@ -16,9 +16,15 @@ Download **`DFlow-Setup-1.1.0-Offline.exe`** (~727 MB) from **[GitHub Release `v
 
 - **No Python, no pip, no internet, and no admin/UAC prompt.**
 - Installs per-user into `%LOCALAPPDATA%\Programs\DFlow`.
-- Bundles all 4 offline models (`Shruti`, `SraVaani 1.5`, `TinyASR`, `Horizon Punctuation`) + native runtimes (`libcactus.dll`, `tinyasr.dll`, `sherpa-onnx`, `onnxruntime`, PortAudio).
+- Bundles all 4 offline models (`Shruti`, `SraVaani 1.5`, `TinyASR`, `Horizon Punctuation`) + native runtimes (`libcactus.dll`, `tinyasr.dll`, `sherpa-onnx`, `onnxruntime`, PortAudio) + `THIRD_PARTY_NOTICES.md` & `LICENSES/`.
 - Stores preferences in `%LOCALAPPDATA%\DFlow\config.json` (preserved across upgrades).
 - Adds Start Menu shortcut, optional **Desktop shortcut**, optional **Start on Windows sign-in** (Low-RAM Standby), and clean removal via **Windows Settings → Installed apps**.
+
+**Verify download integrity (PowerShell):**
+```powershell
+Get-FileHash -Algorithm SHA256 .\DFlow-Setup-1.1.0-Offline.exe
+# Expected: DA15B447D3316587EFB5C89105099EF04E89B5B0134FEEF047EFC98C097C8CB8
+```
 
 > **SmartScreen note:** Because the `.exe` is an unsigned open-source build, Windows SmartScreen may show *"Windows protected your PC"* on first run — click **More info → Run anyway**.
 
@@ -38,8 +44,26 @@ powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 
 ## Option A — One-Click Source Setup (Developers)
 
 1. Install **Python 3.11–3.14 (64-bit)** with **"Add python.exe to PATH"** checked.
-2. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~840 MB models, caches Shruti's native runtime DLL, and runs `tests\smoke_test.py`).
-3. Turn off Wi-Fi and double-click **`Start DFlow.bat`**.
+2. Stage `runtime\tinyasr\tinyasr.dll` once (see [Building `tinyasr.dll` from Source](#building-tinyasrdll-from-source) below; `runtime/` is git-ignored).
+3. Double-click **`Setup DFlow.bat`** (creates `.venv`, installs dependencies, downloads ~840 MB models with SHA-256 verification, caches Shruti's native runtime DLL, and runs `tests\smoke_test.py`).
+4. Turn off Wi-Fi and double-click **`Start DFlow.bat`**.
+
+### Building `tinyasr.dll` from Source
+
+The standalone installer already bundles `tinyasr.dll`. For source runs or rebuilding the installer, compile it once with Rust (`x86_64-pc-windows-msvc` + Visual Studio C++ Build Tools):
+
+```powershell
+git clone --depth 1 --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.git tinyasr-src
+cd tinyasr-src
+git sparse-checkout set src include
+(Get-Content Cargo.toml) -replace 'staticlib', 'cdylib' | Set-Content Cargo.toml
+cargo build --release --features c-api
+mkdir ..\runtime\tinyasr -Force | Out-Null
+Copy-Item -Force target\release\tinyasr.dll ..\runtime\tinyasr\tinyasr.dll
+cd ..
+```
+
+*(Changing `crate-type` from `staticlib` to `cdylib` is the only edit; no recognition logic is modified.)*
 
 ---
 

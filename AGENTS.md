@@ -68,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 
 ## Extension Playbooks (How to Add Features Cleanly)
 
 ### Adding a New Offline ASR Engine
-1. Add its folder constant in `app/config.py` and download step in `setup_models.py` (with SHA-256 verification if available).
+1. Add its folder constant in `app/config.py` and download step in `setup_models.py` (with pinned SHA-256 verification; all 14 existing model files are verified).
 2. Implement a class in `app/engines.py` with `.load()`, `.transcribe(audio: np.ndarray) -> str` (16 kHz mono float32, no disk WAVs), and `.close()`.
 3. Register metadata in `ENGINE_META` (`label`, `short`, `badge`, `detail`) and update `get_engine_availability()`, `build_engine()`, and `load_config()`'s allowed-engine tuple.
 4. Add a selectable card in `app/ui.py` (`_build_settings_page` loop) and pill menu entry (`_build_pill_menu_items`).
@@ -76,7 +76,7 @@ powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 
 
 ### Adding a New Settings Toggle
 1. Add the boolean field (and clear default) to `AppConfig` in `app/config.py` and `config.example.json`.
-2. Append an entry to `PREFERENCE_INFO` in `app/ui.py` with **all 4 keys**: `key`, `title`, `short`, `en`, and **`gu`** (plain Gujarati keeping English Word/Windows button names recognizable!).
+2. Append an entry to `PREFERENCE_INFO` in `app/ui.py` with **all 5 keys**: `key`, `title`, `short`, `en`, and **`gu`** (plain Gujarati keeping English Word/Windows button names recognizable!).
 3. Handle any immediate side effect inside `_toggle_preference()` in `app/ui.py`.
 4. Update the assertion in `tests/smoke_test.py` (`len(PREFERENCE_INFO)`) and document in `docs/ARCHITECTURE.md` + `docs/USER_GUIDE.md`.
 
@@ -101,7 +101,7 @@ powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 
 ## Known Gotchas
 
 - **`cactus-needle` vs `cactus-compute`:** Use `cactus-compute>=4.4.0`. Older `cactus-needle` fails to fetch its native DLL (404).
-- **Cactus native DLL memory:** Unloading `ShrutiEngine` frees Python references, though the native C DLL retains ~51 MB in-process. `OfflinePunctuator` (~340 MB) and `SraVaaniEngine` unload cleanly back to OS memory (`gc.collect()`).
+- **Cactus native DLL memory:** Unloading `ShrutiEngine` frees Python references, though the native C DLL retains its allocation in-process (`94.3 MB` loaded / `113.3 MB` after `close()` in our isolated `v1.1.0` benchmark). `OfflinePunctuator` (~340 MB), `SraVaaniEngine`, and `TinyASREngine` (`47.7 MB` after `close()`) unload cleanly back to OS memory (`gc.collect()`).
 - **Windows `WM_DELETE_WINDOW`:** Clicking `X` calls `minimize_to_pill()`. Full exit is via pill `⋯` menu → `Quit DFlow`, tray → `Quit DFlow`, or sidebar → `Quit DFlow`.
 - **Windows Explorer icon cache:** Overwriting an installer `.exe` at the exact same filename can briefly show the old icon until `F5` or `ie4uinit.exe -show`.
 - **Do not rename a live `.venv` directory:** Windows venv wrapper executables hardcode their absolute Python path.
@@ -113,3 +113,4 @@ powershell -ExecutionPolicy Bypass -File installer\build_installer.ps1 -Version 
 2. Confirm no leftover test processes remain.
 3. Confirm `.gitignore` excludes `.venv/`, `models/`, `config.json`, `build/`, `dist/`, `installer/output/`, `runtime/`, `*.wav`, and `*.log`.
 4. Update `README.md`, `docs/ARCHITECTURE.md`, or `docs/USER_GUIDE.md` if shortcuts, models, UI toggles, or config fields change.
+5. Update `THIRD_PARTY_NOTICES.md` (and `LICENSES/` if a new license text applies) whenever adding or upgrading models, native binaries, or Python dependencies.
