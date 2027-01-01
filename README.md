@@ -152,7 +152,9 @@ guj-offline-asr/
 ├── docs/                          # ARCHITECTURE.md, INSTALLATION.md, USER_GUIDE.md
 ├── AGENTS.md                      # Agent/contributor invariants & commands
 ├── CONTRIBUTING.md                # Contribution workflow
-└── LICENSE                        # MIT License (+ model license summary)
+├── THIRD_PARTY_NOTICES.md         # Model, runtime, dependency & trademark notices
+├── LICENSES/                      # Verbatim Apache-2.0.txt & LGPL-3.0.txt texts
+└── LICENSE                        # MIT License (application code)
 ```
 
 ## Known Limitations
@@ -162,6 +164,8 @@ guj-offline-asr/
 - **Cactus native DLL memory:** Unloading `Shruti` frees Python references, while the native C DLL retains its ~51 MB allocation inside the process. `OfflinePunctuator` (~340 MB) and `SraVaani 1.5` unload back to OS memory cleanly.
 - **Windows only (for now):** Relies on Win32 `CF_UNICODETEXT`, `SendInput`, and `WS_EX_NOACTIVATE`.
 
-## License
+## License & Attributions
 
-Application code is released under the **[MIT License](LICENSE)**. Third-party models retain their respective licenses (MIT / Apache-2.0) listed above.
+Application code is released under the **[MIT License](LICENSE)** (`Copyright (c) 2026 digantk31`). Third-party models, native libraries (`libcactus.dll`, `tinyasr.dll`), Python dependencies (including **Apache-2.0**, **MIT**, **BSD**, and unmodified **LGPL-3.0** packages), and trademark disclaimers are documented in **[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)** with full license texts in **[LICENSES/](LICENSES/)**.
+
+*DFlow is an independent open-source project and is not affiliated with or endorsed by Microsoft, Telegram, Wispr Flow, ARTPARK-IISc, Udgam Labs, or Horizon Labs.*

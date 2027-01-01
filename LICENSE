@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 DFlow (guj-offline-asr) Contributors
+Copyright (c) 2026 digantk31 (DFlow / guj-offline-asr) and Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -21,8 +21,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 -------------------------------------------------------------------------------
-NOTE ON THIRD-PARTY MODELS (downloaded separately by setup_models.py, not
-bundled in this repository):
-  - ARTPARK-IISc/SraVaani-1.5 (via SumanthBolle/SraVaani-1.5-sherpa-onnx-int8): MIT
-  - udgamlabs/shruti-gujarati: Apache-2.0
-  - Horizon-Labs/punctuation-restoration-small: Apache-2.0
+THIRD-PARTY MODELS, RUNTIMES & TRADEMARKS
+
+DFlow's application source code above is licensed under the MIT License.
+Third-party models, native runtimes, and Python libraries are NOT relicensed
+under MIT; they remain under their own respective licenses documented in
+THIRD_PARTY_NOTICES.md (with verbatim texts in LICENSES/).
